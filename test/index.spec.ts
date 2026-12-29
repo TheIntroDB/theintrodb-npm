@@ -809,6 +809,37 @@ describe('TheIntroDB package', () => {
   });
 
   describe('anime ids', () => {
+    it('treats a blank `mapping` as unset, as the API does', () => {
+      // The API trims `mapping` before deciding it is empty, so a whitespace
+      // value must not be refused locally on a request the API would accept.
+      expect(
+        buildMediaQuery({
+          tvdbId: 169,
+          season: 1,
+          episode: 1,
+          mapping: '  ',
+        }).toString()
+      ).toBe('tvdb_id=169&season=1&episode=1');
+
+      expect(
+        buildMediaQuery({ anilistId: 21, episode: 1, mapping: ' ' }).toString()
+      ).toBe('anilist_id=21&episode=1');
+
+      const payload = serializeSubmissionRequest({
+        tvdbId: 169,
+        type: 'tv',
+        segment: 'intro',
+        season: 1,
+        episode: 1,
+        mapping: ' ',
+        startSec: 0,
+        endSec: 90,
+      });
+
+      expect(payload.mapping).toBeUndefined();
+      expect(JSON.stringify(payload)).not.toContain('mapping');
+    });
+
     it('refuses a coordinate past the maximum inside a list or range', () => {
       const submit = {
         imdbId: 'tt0111161',

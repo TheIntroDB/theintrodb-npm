@@ -315,7 +315,7 @@ function addAnimeCoordinateIssues(
     });
   }
 
-  if (value.mapping != null && value.mapping !== '') {
+  if (value.mapping != null && value.mapping.trim() !== '') {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       message:
@@ -445,7 +445,7 @@ const getMediaParamsSchema = z
       });
     }
 
-    if (value.mapping !== undefined) {
+    if (value.mapping !== undefined && value.mapping.trim() !== '') {
       validateEpisodeOrder(value.mapping, ctx, 'mapping');
     }
   });
@@ -535,7 +535,7 @@ const submitMediaInputSchema = z
           path: ['season'],
         });
       }
-      if (value.mapping != null && value.mapping !== '') {
+      if (value.mapping != null && value.mapping.trim() !== '') {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           message: '`mapping` must be omitted when `type` is `movie`.',
@@ -551,7 +551,7 @@ const submitMediaInputSchema = z
       }
     }
 
-    if (value.mapping != null && value.mapping !== '') {
+    if (value.mapping != null && value.mapping.trim() !== '') {
       validateEpisodeOrder(value.mapping, ctx, 'mapping');
     }
 
@@ -648,7 +648,7 @@ const mapSubmissionInputSchema = z
           path: ['season'],
         });
       }
-      if (value.mapping != null && value.mapping !== '') {
+      if (value.mapping != null && value.mapping.trim() !== '') {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           message: '`mapping` must be omitted when `type` is `movie`.',
@@ -664,7 +664,7 @@ const mapSubmissionInputSchema = z
       }
     }
 
-    if (value.mapping != null && value.mapping !== '') {
+    if (value.mapping != null && value.mapping.trim() !== '') {
       validateEpisodeOrder(value.mapping, ctx, 'mapping');
     }
   });
@@ -928,7 +928,7 @@ export function serializeSubmissionRequest(
     season: parsedInput.season,
     episode: parsedInput.episode,
     mapping:
-      parsedInput.mapping != null && parsedInput.mapping !== ''
+      parsedInput.mapping != null && parsedInput.mapping.trim() !== ''
         ? normalizeEpisodeOrder(parsedInput.mapping)
         : undefined,
     tvdb_episode_id: parsedInput.tvdbEpisodeId,
@@ -955,7 +955,7 @@ export function serializeMapRequest(
     season: parsedInput.season,
     episode: parsedInput.episode,
     mapping:
-      parsedInput.mapping != null && parsedInput.mapping !== ''
+      parsedInput.mapping != null && parsedInput.mapping.trim() !== ''
         ? normalizeEpisodeOrder(parsedInput.mapping)
         : undefined,
     tvdb_episode_id: parsedInput.tvdbEpisodeId,
