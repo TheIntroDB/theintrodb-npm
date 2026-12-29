@@ -421,11 +421,32 @@ const getMediaParamsSchema = z
     episodeName: z.string().optional(),
     episodeTitle: z.string().optional(),
     durationMs: z.number().int().min(0).max(MAX_TIMESTAMP_MS).optional(),
+    forceDuration: z.boolean().optional(),
     listVersions: z.boolean().optional(),
     mergeUnknown: z.boolean().optional(),
     details: z.boolean().optional(),
   })
   .superRefine((value, ctx) => {
+    // The API refuses these two shapes before it looks at the media id, so the
+    // local mirror reports them first too.
+    if (value.forceDuration) {
+      if (value.durationMs == null) {
+        ctx.addIssue({
+          code: 'custom',
+          message:
+            '`forceDuration` requires `durationMs`: it names the release to serve.',
+          path: ['forceDuration'],
+        });
+      } else if (value.listVersions) {
+        ctx.addIssue({
+          code: 'custom',
+          message:
+            '`forceDuration` is not accepted with `listVersions`: that lists every release.',
+          path: ['listVersions'],
+        });
+      }
+    }
+
     addMediaIdentityIssues(
       value,
       ctx,
@@ -886,6 +907,10 @@ export function buildMediaQuery(
 
   if (parsedParams.durationMs != null) {
     query.set('duration_ms', String(parsedParams.durationMs));
+  }
+
+  if (parsedParams.forceDuration) {
+    query.set('force_duration', 'true');
   }
 
   if (parsedParams.listVersions) {

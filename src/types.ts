@@ -483,6 +483,20 @@ export interface GetMediaParams {
   /** Total video duration in milliseconds, used to select a release version. */
   durationMs?: number;
   /**
+   * Serve only the release `durationMs` names, instead of falling back to
+   * another one.
+   *
+   * Without it, a duration the media has nothing for falls back to the closest
+   * version inside the release-group window, then to the most popular version,
+   * and finally to every version. With it none of those run, and a media with
+   * nothing for that release answers `404 no_submissions` naming the runtime.
+   *
+   * Only a version within ten seconds of `durationMs` is served.
+   * `durationMs: 0` selects the version whose duration is unknown. Requires
+   * `durationMs`; refused with `listVersions`.
+   */
+  forceDuration?: boolean;
+  /**
    * Return the media's release versions instead of the grouped skip timestamps.
    * The response is then a {@link MediaVersions}.
    */

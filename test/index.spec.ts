@@ -432,6 +432,60 @@ describe('TheIntroDB package', () => {
 
       expect(fetchMock).not.toHaveBeenCalled();
     });
+
+    it('sends force_duration so the named release is served or nothing is', async () => {
+      const fetchMock = createFetchMock(
+        createResponse({ body: MOVIE_MEDIA_BODY })
+      );
+
+      await getMedia(
+        { tvdbId: 169, durationMs: 7_200_000, forceDuration: true },
+        { fetch: fetchMock }
+      );
+
+      expect(fetchMock).toHaveBeenCalledWith(
+        `${V4_BASE}/media?tvdb_id=169&duration_ms=7200000&force_duration=true`,
+        expect.objectContaining({ method: 'GET' })
+      );
+    });
+
+    it('refuses force_duration without a duration and beside list_versions', async () => {
+      const fetchMock = createFetchMock(
+        createResponse({ body: MOVIE_MEDIA_BODY })
+      );
+
+      // Both shapes are 400s on the API; the package refuses them before it
+      // spends a round trip, and names the field the caller got wrong.
+      await expect(
+        getMedia({ tvdbId: 169, forceDuration: true }, { fetch: fetchMock })
+      ).rejects.toMatchObject({
+        name: 'TheIntroDbValidationError',
+        issues: expect.arrayContaining([
+          expect.stringContaining('`forceDuration` requires `durationMs`'),
+        ]),
+      });
+
+      await expect(
+        getMedia(
+          {
+            tvdbId: 169,
+            durationMs: 7_200_000,
+            forceDuration: true,
+            listVersions: true,
+          },
+          { fetch: fetchMock }
+        )
+      ).rejects.toMatchObject({
+        name: 'TheIntroDbValidationError',
+        issues: expect.arrayContaining([
+          expect.stringContaining(
+            '`forceDuration` is not accepted with `listVersions`'
+          ),
+        ]),
+      });
+
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
   });
 
   describe('buildMediaQuery', () => {
@@ -473,6 +527,34 @@ describe('TheIntroDB package', () => {
       expect(
         buildMediaQuery({ tvdbId: 169, mergeUnknown: false }).toString()
       ).toBe('tvdb_id=169&merge_unknown=false');
+    });
+
+    it('sends force_duration only when true, and accepts the unknown-duration release', () => {
+      expect(
+        buildMediaQuery({
+          tvdbId: 169,
+          durationMs: 7_200_000,
+          forceDuration: true,
+        }).toString()
+      ).toBe('tvdb_id=169&duration_ms=7200000&force_duration=true');
+
+      // `0` names the release whose runtime is unknown, which is a release to
+      // force like any other rather than an absent duration.
+      expect(
+        buildMediaQuery({
+          tvdbId: 169,
+          durationMs: 0,
+          forceDuration: true,
+        }).toString()
+      ).toBe('tvdb_id=169&duration_ms=0&force_duration=true');
+
+      expect(
+        buildMediaQuery({ tvdbId: 169, durationMs: 7_200_000 }).toString()
+      ).toBe('tvdb_id=169&duration_ms=7200000');
+
+      expect(
+        buildMediaQuery({ tvdbId: 169, forceDuration: false }).toString()
+      ).toBe('tvdb_id=169');
     });
 
     it('accepts four-digit seasons and refuses one past the maximum', () => {

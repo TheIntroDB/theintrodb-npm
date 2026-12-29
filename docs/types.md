@@ -210,6 +210,7 @@ Fields:
 - `episodeName?`
 - `episodeTitle?`
 - `durationMs?`
+- `forceDuration?`
 - `listVersions?`
 - `mergeUnknown?`
 - `details?`
@@ -222,6 +223,7 @@ Notes:
 - `season`, `mapping` and `tvdbEpisodeId` are refused beside an anime id: the anime id mapping supplies the season and the order
 - `durationMs` is optional but very highly recommended; it helps the API select the closest matching release version (theatrical, extended cut, DVD release, etc.)
 - `mapping` is only meaningful for TV; omit it for movies
+- `forceDuration` serves the release `durationMs` names or nothing; it requires `durationMs` and is refused with `listVersions`
 - `mergeUnknown` is left to the API default (`true`) unless you set it
 
 ### SubmitMediaBase

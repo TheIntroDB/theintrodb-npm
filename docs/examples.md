@@ -72,6 +72,31 @@ if (result.kind === 'versions') {
 }
 ```
 
+## Naming The Release You Are Playing
+
+`forceDuration: true` says "serve the release whose runtime I named, or nothing". Without it, a duration the media has nothing for falls back to the closest version inside the release-group window, then to the most popular version — which is how a player that knows exactly which cut it is running ends up with another cut's timestamps.
+
+```ts
+import { createIntroDbClient, TheIntroDbApiError } from 'theintrodb';
+
+const client = createIntroDbClient();
+
+try {
+  const media = await client.getMedia({
+    tvdbId: 169,
+    durationMs: 7_200_000,
+    forceDuration: true,
+  });
+} catch (error) {
+  if (error instanceof TheIntroDbApiError && error.code === 'no_submissions') {
+    // The release is real and the media has nothing accepted for it yet.
+    // The message names the runtime: "no submissions for this media at 7200000 ms"
+  }
+}
+```
+
+It requires `durationMs` and is refused with `listVersions`; the package raises `TheIntroDbValidationError` for both without spending a request. `durationMs: 0` names the release whose runtime is unknown, which `listVersions` reports as its own version.
+
 ## Requesting Segment Detail
 
 `details: true` adds `confidence` and `submissionCount` to each segment.

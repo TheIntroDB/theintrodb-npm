@@ -52,7 +52,8 @@ getMedia(
 - `mapping`: the episode order your numbers are in; omitted means `default`, and refused beside an anime id
 - `tvdbEpisodeId`: pins one exact TVDB episode record; refused beside an anime id
 - `episodeName` / `episodeTitle`: optional title hint corroborating the resolved episode
-- `durationMs`: optional total video duration in milliseconds used by the API to select the closest matching release version (theatrical, extended cut, etc.)
+- `durationMs`: optional total video duration in milliseconds used by the API to select the closest matching release version (theatrical, extended cut, etc.). A version within the release-group window (a minute) of it is used; otherwise the most popular version
+- `forceDuration`: serve only the release `durationMs` names, within ten seconds of it, instead of falling back to another. A media with nothing for that release answers `404 no_submissions` naming the runtime. Requires `durationMs`, is refused with `listVersions`, and `durationMs: 0` names the release whose duration is unknown
 - `listVersions`: return the release-version list instead of skip timestamps
 - `mergeUnknown`: whether no-known-duration submissions join the selected release group (API default `true`)
 - `details`: include `confidence`/`submissionCount` per segment and `groupDurationMs`

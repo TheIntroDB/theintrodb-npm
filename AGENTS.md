@@ -92,8 +92,8 @@ if (result.kind === 'media') {
 
 Optional `GetMediaParams` fields: `tvdbId`, `tmdbId`, `imdbId`, `anilistId`,
 `anidbId`, `malId`, `season`, `episode`, `mapping`, `tvdbEpisodeId`,
-`episodeName`, `episodeTitle`, `durationMs`, `listVersions`, `mergeUnknown`,
-`details`.
+`episodeName`, `episodeTitle`, `durationMs`, `forceDuration`, `listVersions`,
+`mergeUnknown`, `details`.
 
 `mapping` names the episode order your `season`/`episode` are given in:
 
