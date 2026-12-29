@@ -27,7 +27,9 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 22.x
+          # semantic-release 26 refuses to run on anything older than 26.13,
+          # so the release job is the one place that needs the newer runtime.
+          node-version: 26.x
           cache: pnpm
       # pnpm, not npm: this repo ships a pnpm lockfile and no package-lock.json,
       # so `npm i` would resolve a different dependency tree than CI tested.
