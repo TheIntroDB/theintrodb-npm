@@ -50,6 +50,29 @@ priority order `tvdbId` -> `tmdbId` -> `imdbId`.
 const media = await client.getMedia({ tvdbId: 71663, season: 1, episode: 1 });
 ```
 
+### Anime ids
+
+An anime is addressed by exactly one of `anilistId`, `anidbId` or `malId`. That
+space replaces the TVDB-space ids: an anime id beside one of them, or two anime
+ids at once, is a `400` and is rejected locally as a
+`TheIntroDbValidationError`. The id resolves through the anime id mapping into
+TVDB `official` order, so `episode` is the number within that entry and needs no
+`season`, and an id with no `episode` addresses the entry's film.
+
+`season`, `mapping` and `tvdbEpisodeId` are refused beside an anime id: the
+mapping supplies all three. On `/submit` and `/map` an anime-addressed TV
+submission takes a single `episode`, never a list or range.
+
+```ts
+const episode = await client.getMedia({ anilistId: 21, episode: 1 });
+const film = await client.getMedia({ malId: 199 });
+```
+
+All three `/media` shapes carry `animapRelease` when the request used an anime
+id: the mapping release read from the `X-Animap-Release` response header. It is
+absent, not `null`, for a TVDB-addressed request. See `docs/examples.md` for the
+full flow and the codes to branch on.
+
 ## Read Media Timestamps
 
 `getMedia()` is public and does not require an API key. It returns one of three
@@ -67,9 +90,10 @@ if (result.kind === 'media') {
 }
 ```
 
-Optional `GetMediaParams` fields: `tvdbId`, `tmdbId`, `imdbId`, `season`,
-`episode`, `mapping`, `tvdbEpisodeId`, `episodeName`, `episodeTitle`,
-`durationMs`, `listVersions`, `mergeUnknown`, `details`.
+Optional `GetMediaParams` fields: `tvdbId`, `tmdbId`, `imdbId`, `anilistId`,
+`anidbId`, `malId`, `season`, `episode`, `mapping`, `tvdbEpisodeId`,
+`episodeName`, `episodeTitle`, `durationMs`, `listVersions`, `mergeUnknown`,
+`details`.
 
 `mapping` names the episode order your `season`/`episode` are given in:
 
@@ -108,7 +132,8 @@ await client.submitMediaTimestamp(
 
 ### Required submission fields
 
-- an identity: any one of `tvdbId`, `tmdbId`, `imdbId`
+- an identity: any one of `tvdbId`, `tmdbId`, `imdbId`, or exactly one of
+  `anilistId`, `anidbId`, `malId`
 - `type`: `'movie'` | `'tv'`
 - `segment`: `'intro'` | `'recap'` | `'credits'` | `'preview'`
 - One time format only: either `startSec`/`endSec` (seconds, decimal precision)

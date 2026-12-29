@@ -60,6 +60,29 @@ Besides the six canonical names it carries:
 - `'alternateorder'`, `'alttwo'`, `'streaming'`, `'streamingorder'`
 - `'regionalorder'`, `'production'`, `'productionorder'`
 
+### ANIME_ID_PARAMS
+
+Anime identity parameters, in input spelling:
+
+- `'anilistId'`
+- `'anidbId'`
+- `'malId'`
+
+Exactly one may be sent, and only as an alternative to `tvdbId`/`tmdbId`/`imdbId`.
+
+### ERROR_CODES
+
+The documented `TheIntroDbApiError.code` values:
+
+- `'no_submissions'`, `'episode_not_found'`, `'media_not_found'`
+- `'anime_not_mapped'`, `'anime_episode_unmapped'`, `'anime_mapping_default_only'`
+- `'anime_id_ambiguous'`, `'anime_episode_combined'`
+- `'anime_mapping_unavailable'`
+- `'invalid_request_source'`
+- `'rate_limit_exceeded'`, `'usage_limit_exceeded'`, `'specific_media_usage_limit_exceeded'`
+
+`TheIntroDbErrorCode` is the union of those values. `TheIntroDbApiError.code` stays `string`, because the API may add codes.
+
 ### MEDIA_RESPONSE_KINDS
 
 Readonly array of `GET /media` response discriminants:
@@ -177,6 +200,9 @@ Fields:
 - `tvdbId?`
 - `tmdbId?`
 - `imdbId?`
+- `anilistId?`
+- `anidbId?`
+- `malId?`
 - `season?`
 - `episode?`
 - `mapping?`
@@ -191,7 +217,9 @@ Fields:
 Notes:
 
 - provide at least one identity: `tvdbId` (preferred), `tmdbId` or `imdbId`. Supplying more than one is allowed; the API applies the priority order `tvdbId` -> `tmdbId` -> `imdbId`
-- provide `season` and `episode` together for TV episodes; omit both for movies
+- or provide exactly one anime id: `anilistId`, `anidbId` or `malId`. That space replaces the three above, it does not combine with them
+- provide `season` and `episode` together for TV episodes; omit both for movies. With an anime id, send `episode` alone, or neither for the entry's film
+- `season`, `mapping` and `tvdbEpisodeId` are refused beside an anime id: the anime id mapping supplies the season and the order
 - `durationMs` is optional but very highly recommended; it helps the API select the closest matching release version (theatrical, extended cut, DVD release, etc.)
 - `mapping` is only meaningful for TV; omit it for movies
 - `mergeUnknown` is left to the API default (`true`) unless you set it
@@ -205,6 +233,9 @@ Fields:
 - `tvdbId?`
 - `tmdbId?`
 - `imdbId?`
+- `anilistId?`
+- `anidbId?`
+- `malId?`
 - `type`
 - `segment`
 - `season?`
@@ -251,6 +282,9 @@ Fields:
 - `tvdb_id?`
 - `tmdb_id?`
 - `imdb_id?`
+- `anilist_id?`
+- `anidb_id?`
+- `mal_id?`
 - `season?`
 - `episode?`
 - `mapping?`
@@ -271,6 +305,9 @@ Fields:
 - `tvdbId?`
 - `tmdbId?`
 - `imdbId?`
+- `anilistId?`
+- `anidbId?`
+- `malId?`
 - `season?`
 - `episode?`
 - `mapping?`
@@ -368,10 +405,12 @@ Fields:
 - `recap`
 - `credits`
 - `preview`
+- `animapRelease?` (only when the media was addressed by an anime id)
 
 Notes:
 
 - `intro`, `recap`, `credits`, and `preview` are always arrays (this package normalizes missing segment properties to `[]`)
+- `animapRelease` is the anime id mapping release the answer was resolved from, taken from the `X-Animap-Release` response header. The field is absent, not `null`, when the request used a TVDB-space id
 - a segment array may contain multiple entries for the same segment type (for example, some episodes have multiple recaps); this is expected and is not an error
 
 ### MediaVersions
@@ -386,6 +425,7 @@ Fields:
 - `season?`
 - `episode?`
 - `versions` (array of `MediaVersion`)
+- `animapRelease?` (only when the media was addressed by an anime id)
 
 ### MediaEpisodeList
 
@@ -397,6 +437,7 @@ Fields:
 - `tvdbId`
 - `type`
 - `episodes` (array of `MediaEpisodeSummary`)
+- `animapRelease?` (only when the media was addressed by an anime id)
 
 ### MediaResponse
 

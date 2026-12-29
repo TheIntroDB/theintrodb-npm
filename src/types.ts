@@ -110,6 +110,65 @@ export type EpisodeOrderInput = EpisodeOrder | string;
 export type EpisodeSelection = number | string;
 
 /**
+ * The anime id parameters `GET /media`, `POST /submit` and `POST /map` accept,
+ * in the camelCase spelling this package uses on inputs.
+ *
+ * An anime id is an alternative to `tvdbId`/`tmdbId`/`imdbId`, never a
+ * companion: sending one beside a TVDB-space id, or two anime ids at once, is a
+ * `400`. Send exactly one.
+ */
+export const ANIME_ID_PARAMS = ['anilistId', 'anidbId', 'malId'] as const;
+
+/**
+ * One of the anime id parameters.
+ */
+export type AnimeIdParam = (typeof ANIME_ID_PARAMS)[number];
+
+/**
+ * The machine-readable `code` values the API documents on `TheIntroDbApiError`.
+ *
+ * The API states that renaming a code is a breaking change while rewordings of
+ * its `error` message are not, so branch on these instead of on messages. Not
+ * every refusal carries a code: `/submit`'s duplicate and overlap `409`s, its
+ * `401`, its locked-account `403` and its unverified-account `503` carry the
+ * message alone. A code outside this list can appear as the API grows, so treat
+ * an unknown code as a plain failure rather than widening this list at runtime.
+ */
+export const ERROR_CODES = [
+  /** `404`: the media is real and nothing accepted exists for it yet. */
+  'no_submissions',
+  /** `404`: the supplied season/episode do not exist for this media. */
+  'episode_not_found',
+  /** `404`: the media id did not resolve. */
+  'media_not_found',
+  /** `404`: the anime id is not in the mapping release, or places no such episode. Retry after a newer release. */
+  'anime_not_mapped',
+  /** `404`: the mapping states that episode is nowhere on TVDB. Not a retry. */
+  'anime_episode_unmapped',
+  /** `404`: the mapping places that episode only by an anime-lists default, which is not served. */
+  'anime_mapping_default_only',
+  /** `409`: the anime id names several entries, or the episode lands on several TVDB episodes. */
+  'anime_id_ambiguous',
+  /** `409`: the requested episode is several TVDB episodes at once (double-length). */
+  'anime_episode_combined',
+  /** `503`: the anime id mapping has not finished loading. Retry shortly. */
+  'anime_mapping_unavailable',
+  /** `403`: the call did not arrive over an accepted network. */
+  'invalid_request_source',
+  /** `429`: the per-window request ceiling. */
+  'rate_limit_exceeded',
+  /** `429`: the caller's daily allowance. */
+  'usage_limit_exceeded',
+  /** `429`: the per-media daily ceiling for that media target. */
+  'specific_media_usage_limit_exceeded',
+] as const;
+
+/**
+ * A documented `TheIntroDbApiError.code` value.
+ */
+export type TheIntroDbErrorCode = (typeof ERROR_CODES)[number];
+
+/**
  * The shape of a `GET /media` response: grouped skip timestamps, a release
  * version list (`list_versions=true`), or an episode-list fallback.
  */
@@ -203,6 +262,13 @@ export interface MediaRecord {
   credits: NormalizedSegmentTimestamp[];
   /** Normalized preview timestamps. */
   preview: NormalizedSegmentTimestamp[];
+  /**
+   * The anime id mapping release this answer was resolved from, from the
+   * `X-Animap-Release` response header (e.g. `"v2026.12.21"`). Present only when
+   * the request addressed the media by an anime id. Cache the resolved
+   * `tvdbId`/`season`/`episode` and come back as a plain TVDB caller.
+   */
+  animapRelease?: string;
 }
 
 /**
@@ -261,6 +327,12 @@ export interface MediaVersions {
   episode?: number;
   /** Every release version the media has submissions for. */
   versions: MediaVersion[];
+  /**
+   * The anime id mapping release this answer was resolved from, from the
+   * `X-Animap-Release` response header. Present only when the request addressed
+   * the media by an anime id.
+   */
+  animapRelease?: string;
 }
 
 /**
@@ -338,6 +410,12 @@ export interface MediaEpisodeList {
   type: MediaType;
   /** Per-episode submission counts. */
   episodes: MediaEpisodeSummary[];
+  /**
+   * The anime id mapping release this answer was resolved from, from the
+   * `X-Animap-Release` response header. Present only when the request addressed
+   * the media by an anime id.
+   */
+  animapRelease?: string;
 }
 
 /**
@@ -352,6 +430,14 @@ export type MediaResponse = MediaRecord | MediaVersions | MediaEpisodeList;
  * are accepted as alternate ways to address the media and are resolved
  * server-side. Address the media with at least one of the three; the API resolves
  * them in the priority order `tvdbId` -> `tmdbId` -> `imdbId`.
+ *
+ * An anime can instead be addressed by exactly one of `anilistId`, `anidbId` or
+ * `malId`. That space is an alternative to the trio above, never a companion:
+ * one anime id beside a TVDB-space id, or two anime ids at once, is a `400`. The
+ * id resolves through the anime id mapping into TVDB `official` order, so
+ * `episode` is the number within that entry and `season`, `mapping` and
+ * `tvdbEpisodeId` are refused beside it. An anime id with no `episode` addresses
+ * the entry's film.
  */
 export interface GetMediaParams {
   /** Preferred canonical identifier for the media item. */
@@ -360,18 +446,34 @@ export interface GetMediaParams {
   tmdbId?: number;
   /** Optional IMDB identifier, resolved server-side to the TVDB identity. */
   imdbId?: string;
-  /** Season number for TV lookups. `0` addresses specials. */
+  /**
+   * Optional AniList id. An alternative to `tvdbId`/`tmdbId`/`imdbId`, not a
+   * companion; `episode` is the number within the entry and omitting it
+   * addresses the entry's film.
+   */
+  anilistId?: number;
+  /**
+   * Optional AniDB anime id. `episode` is the AniDB regular-episode number.
+   */
+  anidbId?: number;
+  /**
+   * Optional MyAnimeList anime id. `episode` is the entry's episode number.
+   */
+  malId?: number;
+  /** Season number for TV lookups. `0` addresses specials. Refused with an anime id. */
   season?: number;
-  /** Episode number for TV lookups. */
+  /** Episode number for TV lookups. With an anime id, the number within that entry. */
   episode?: number;
   /**
    * The episode order your `season`/`episode` are given in. Omitted means
-   * `default`. See {@link EPISODE_ORDERS}.
+   * `default`. See {@link EPISODE_ORDERS}. Refused with an anime id, whose
+   * mapping already states the order.
    */
   mapping?: EpisodeOrderInput;
   /**
    * A TVDB episode id, which pins one exact episode record. It takes priority
-   * over `season`/`episode` when supplied.
+   * over `season`/`episode` when supplied. Refused with an anime id: the id is
+   * what is being resolved.
    */
   tvdbEpisodeId?: number;
   /** Optional episode title hint corroborating the resolved episode. */
@@ -407,13 +509,26 @@ export interface SubmitMediaBase {
   tmdbId?: number;
   /** Optional IMDB identifier, resolved server-side to the TVDB identity. */
   imdbId?: string;
+  /**
+   * Optional AniList id, an alternative to `tvdbId`/`tmdbId`/`imdbId`. Requires
+   * `type: 'tv'` with a single `episode`, or `type: 'movie'` with no `episode`
+   * for an anime film.
+   */
+  anilistId?: number;
+  /** Optional AniDB anime id; `episode` is the AniDB regular-episode number. */
+  anidbId?: number;
+  /** Optional MyAnimeList anime id; `episode` is the entry's episode number. */
+  malId?: number;
   /** Media type for the submission. */
   type: MediaType;
   /** Segment type being submitted. */
   segment: SegmentType;
-  /** Season selector for TV submissions. Omit for movies. */
+  /** Season selector for TV submissions. Omit for movies, and with an anime id. */
   season?: EpisodeSelection;
-  /** Episode selector for TV submissions. Omit for movies. */
+  /**
+   * Episode selector for TV submissions. With an anime id it must be a single
+   * number, since the mapping states one coordinate per episode.
+   */
   episode?: EpisodeSelection;
   /**
    * The episode order your `season`/`episode` are given in. Omit or omit for a
@@ -474,6 +589,12 @@ export interface SubmissionRequestPayload {
   tmdb_id?: number;
   /** Optional IMDB identifier, resolved server-side. */
   imdb_id?: string;
+  /** Optional AniList id, an alternative to the TVDB-space ids. */
+  anilist_id?: number;
+  /** Optional AniDB anime id, an alternative to the TVDB-space ids. */
+  anidb_id?: number;
+  /** Optional MyAnimeList anime id, an alternative to the TVDB-space ids. */
+  mal_id?: number;
   /** Season selector for TV submissions. */
   season?: EpisodeSelection;
   /** Episode selector for TV submissions. */
@@ -506,13 +627,26 @@ export interface MapSubmissionInput {
   tmdbId?: number;
   /** Optional IMDB identifier, resolved server-side. */
   imdbId?: string;
-  /** Season selector for TV submissions. Omit for movies. */
+  /**
+   * Optional AniList id, resolved through the anime id mapping exactly as
+   * `/submit` resolves it. Requires a single `episode`, or no `episode` for a
+   * film.
+   */
+  anilistId?: number;
+  /** Optional AniDB anime id; `episode` is the AniDB regular-episode number. */
+  anidbId?: number;
+  /** Optional MyAnimeList anime id; `episode` is the entry's episode number. */
+  malId?: number;
+  /** Season selector for TV submissions. Omit for movies, and with an anime id. */
   season?: EpisodeSelection;
-  /** Episode selector for TV submissions. Omit for movies. */
+  /**
+   * Episode selector for TV submissions. With an anime id it must be a single
+   * number: a list or range cannot be reported as one coordinate.
+   */
   episode?: EpisodeSelection;
-  /** The episode order your `season`/`episode` are given in. */
+  /** The episode order your `season`/`episode` are given in. Refused with an anime id. */
   mapping?: EpisodeOrderInput;
-  /** A TVDB episode id pinning one exact episode record. TV only. */
+  /** A TVDB episode id pinning one exact episode record. TV only, and refused with an anime id. */
   tvdbEpisodeId?: number;
   /** Optional episode title hint corroborating the resolved episode. */
   episodeName?: string;
@@ -653,7 +787,13 @@ export interface ErrorResponse {
   error: string;
   /** Extra validation or server details when provided by the API. */
   details?: string;
-  /** Optional machine-readable code for some error types. */
+  /**
+   * Stable machine-readable code, present where one status covers several
+   * meanings (for example the three `404`s `/media` can return). Branch on this
+   * rather than on `error`, whose wording the API may reword. Typed as `string`
+   * because the API may add codes; see {@link ERROR_CODES} for the documented
+   * set and `TheIntroDbErrorCode` for the union.
+   */
   code?: string;
   /** Human-readable retry guidance returned on some rate-limit responses. */
   retry_after?: string;

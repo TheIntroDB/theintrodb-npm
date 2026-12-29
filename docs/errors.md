@@ -17,7 +17,10 @@ Thrown when input validation fails before a request is sent.
 
 Common cases:
 
-- no media identity supplied (`tvdbId`, `tmdbId` and `imdbId` all missing)
+- no media identity supplied (`tvdbId`, `tmdbId`, `imdbId`, `anilistId`, `anidbId` and `malId` all missing)
+- an anime id beside a TVDB-space id, or more than one anime id at once
+- `season`, `mapping` or `tvdbEpisodeId` sent beside an anime id
+- a list or range `episode`, or a missing `episode`, on a TV submission addressed by an anime id
 - missing `season` or `episode` for a TV request
 - an unknown episode order in `mapping`
 - invalid `durationMs` for `getMedia()` (must be a non-negative integer number of milliseconds)
@@ -48,6 +51,26 @@ Useful properties:
 - `code`
 - `body`
 - `rateLimit`
+
+## Error Codes
+
+`code` is the machine-readable value the API documents, and it is what to branch on: the API treats renaming a code as a breaking change, while its `error` message may be reworded. `ERROR_CODES` lists the documented set; see [Types](types.md#error_codes).
+
+Common codes:
+
+- `no_submissions` (`404`): the media resolved and has nothing accepted yet. This is the "no data yet" state to key a client on.
+- `episode_not_found` (`404`): the media resolved, but the requested `season`/`episode` or `tvdbEpisodeId` does not exist in it.
+- `media_not_found` (`404`): the media id did not resolve at all.
+- `anime_not_mapped` (`404`): the anime id is not in the id mapping release, or the release places no such episode. Retry after a newer release.
+- `anime_mapping_unavailable` (`503`): the mapping has not finished loading. Retry shortly.
+- `anime_episode_unmapped` (`404`): the mapping states that episode is nowhere on TVDB. Retrying will not help.
+- `anime_mapping_default_only` (`404`): the mapping places that episode only by an anime-lists default, which is not served.
+- `anime_id_ambiguous` (`409`): the anime id names several entries, or the episode lands on several TVDB episodes.
+- `anime_episode_combined` (`409`): the requested episode is several TVDB episodes at once, such as a double-length broadcast.
+- `invalid_request_source` (`403`): the call did not arrive over an accepted network.
+- `rate_limit_exceeded`, `usage_limit_exceeded`, `specific_media_usage_limit_exceeded` (`429`): request ceiling, daily allowance, and the per-media daily ceiling.
+
+Not every refusal carries a code: `/submit`'s duplicate and overlap `409`s, its `401`, its locked-account `403` and the `503` for an account it cannot verify carry the message alone.
 
 ## Validation Layers
 

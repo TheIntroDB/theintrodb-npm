@@ -23,6 +23,7 @@ export {
 } from './funcs';
 
 export type {
+  AnimeIdParam,
   EpisodeOrder,
   EpisodeOrderInput,
   EpisodeSelection,
@@ -61,6 +62,7 @@ export type {
   SubmitMediaMillisecondsInput,
   SubmitMediaSecondsInput,
   SubmitMediaTimestampInput,
+  TheIntroDbErrorCode,
   TIDBClient,
   TIDBClientOptions,
   TIDBLogger,
@@ -69,8 +71,10 @@ export type {
 } from './types';
 
 export {
+  ANIME_ID_PARAMS,
   EPISODE_ORDER_ALIASES,
   EPISODE_ORDERS,
+  ERROR_CODES,
   MEDIA_RESPONSE_KINDS,
   MEDIA_TYPES,
   SEGMENT_TYPES,

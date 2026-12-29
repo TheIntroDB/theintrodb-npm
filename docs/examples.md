@@ -99,6 +99,69 @@ const media = await client.getMedia({
 
 Prefer `tvdbId` whenever possible. `tmdbId` and `imdbId` are resolved server-side and are slower.
 
+## Anime-Addressed Lookup
+
+An anime is addressed by exactly one of `anilistId`, `anidbId` or `malId`, which replaces the TVDB-space ids. `episode` is the number within that anime, and the anime id mapping supplies the season, the episode order and the TVDB episode record.
+
+```ts
+const episode = await client.getMedia({
+  anilistId: 21,
+  episode: 1,
+});
+```
+
+An anime film is the same call with no `episode`:
+
+```ts
+const film = await client.getMedia({ malId: 199 });
+```
+
+The body is the ordinary TVDB body, so `episode.tvdbId`, `episode.season` and `episode.episode` are the coordinates the id resolved to. `animapRelease` names the id mapping release behind that resolution:
+
+```ts
+if (episode.kind === 'media') {
+  // Key on the id space, the id and the episode: `anilist:21` alone would let
+  // episode 1 and episode 2 of the same anime share one cached coordinate.
+  await cacheCoordinates('anilist:21:episode:1', {
+    tvdbId: episode.tvdbId,
+    season: episode.season,
+    episode: episode.episode,
+    animapRelease: episode.animapRelease,
+  });
+}
+```
+
+Store those coordinates and use `tvdbId` on later lookups: the mapping only needs consulting once per media. Sending a `season`, a `mapping` or a `tvdbEpisodeId` beside an anime id is refused, because the mapping already states all three.
+
+Refusals worth handling by `code`:
+
+| code | meaning | retry |
+| --- | --- | --- |
+| `anime_not_mapped` | the id or that episode is not in the mapping release | after a newer release |
+| `anime_mapping_unavailable` | the mapping is still loading | shortly, yes |
+| `anime_episode_unmapped` | the mapping states that episode is nowhere on TVDB | no |
+| `anime_mapping_default_only` | placed only by an anime-lists default, not served | no |
+| `anime_id_ambiguous` | the id names several entries, or the episode lands on several TVDB episodes | no |
+| `anime_episode_combined` | the episode is several TVDB episodes at once (double-length) | no |
+
+Submitting or mapping works the same way, with `episode` limited to a single number:
+
+```ts
+await client.submitMediaTimestamp(
+  {
+    anilistId: 21,
+    type: 'tv',
+    episode: 1,
+    segment: 'intro',
+    startSec: 8,
+    endSec: 114,
+  },
+  { apiKey }
+);
+
+await client.mapSubmission({ malId: 199, type: 'movie' }, { apiKey });
+```
+
 ## Reading In A Different Episode Order
 
 If your `season`/`episode` numbers come from the DVD order, say so and the API converts them into the stored `default` order.

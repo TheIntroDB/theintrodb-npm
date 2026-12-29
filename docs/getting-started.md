@@ -48,6 +48,8 @@ const client = createIntroDbClient({
 
 TVDB is the identity in v4. Address a media with at least one of `tvdbId`, `tmdbId` or `imdbId`, preferring `tvdbId`: the other two are resolved server-side and are slower. Supplying more than one is allowed; the API applies the priority order `tvdbId` -> `tmdbId` -> `imdbId`.
 
+Anime is the exception: address it with exactly one of `anilistId`, `anidbId` or `malId`, which replaces the TVDB-space ids rather than joining them. The id resolves through TheIntroDB's anime id mapping into TVDB `official` order, and `getMedia()` answers with the ordinary TVDB body. See [Anime Example](#anime-example) under Read Media Data.
+
 ## Read Media Data
 
 ### Movie Example
@@ -68,6 +70,31 @@ const episode = await client.getMedia({
   episode: 1,
 });
 ```
+
+### Anime Example
+
+```ts
+// `episode` is the number within the entry; the mapping supplies the season.
+const animeEpisode = await client.getMedia({
+  anilistId: 21,
+  episode: 1,
+});
+
+// An anime film: same call with no `episode`.
+const animeFilm = await client.getMedia({ malId: 199 });
+
+if (animeEpisode.kind === 'media') {
+  // The TVDB coordinates the id resolved to, plus the mapping release.
+  console.log(
+    animeEpisode.tvdbId,
+    animeEpisode.season,
+    animeEpisode.episode,
+    animeEpisode.animapRelease
+  );
+}
+```
+
+Cache those resolved coordinates and look the media up by `tvdbId` afterwards, so the mapping is consulted once per media.
 
 ### The Three Response Shapes
 

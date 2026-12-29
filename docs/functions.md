@@ -47,9 +47,10 @@ getMedia(
 
 - `tvdbId`: Preferred identity
 - `tmdbId`, `imdbId`: Alternate identities, resolved server-side (slower)
-- `season`, `episode`: provide together for a TV episode lookup (`0` addresses specials)
-- `mapping`: the episode order your numbers are in; omitted means `default`
-- `tvdbEpisodeId`: pins one exact TVDB episode record
+- `anilistId`, `anidbId`, `malId`: anime identities, exactly one, and an alternative to the three above rather than a companion. The id resolves into TVDB `official` order, so `episode` is the number within that entry and needs no `season`; omit `episode` to address the entry's film, which is a `400` when the entry states only a series
+- `season`, `episode`: provide together for a TV episode lookup (`0` addresses specials). With an anime id, send `episode` alone
+- `mapping`: the episode order your numbers are in; omitted means `default`, and refused beside an anime id
+- `tvdbEpisodeId`: pins one exact TVDB episode record; refused beside an anime id
 - `episodeName` / `episodeTitle`: optional title hint corroborating the resolved episode
 - `durationMs`: optional total video duration in milliseconds used by the API to select the closest matching release version (theatrical, extended cut, etc.)
 - `listVersions`: return the release-version list instead of skip timestamps
@@ -63,6 +64,8 @@ A `MediaResponse`, one of:
 - `MediaRecord` (`kind: 'media'`)
 - `MediaVersions` (`kind: 'versions'`)
 - `MediaEpisodeList` (`kind: 'episodes'`)
+
+All three carry `animapRelease` when the request addressed the media by an anime id: the id mapping release the answer was resolved from, read from the `X-Animap-Release` response header. Store the resolved `tvdbId`/`season`/`episode` and reuse them, so the mapping is consulted once per media instead of on every lookup.
 
 ### Raw API Time Shape
 
@@ -103,7 +106,9 @@ submitMediaTimestamp(
 
 ### Input Rules
 
-- Provide one identity: `tvdbId` (preferred), `tmdbId` or `imdbId`
+- Provide one identity: `tvdbId` (preferred), `tmdbId` or `imdbId`, or exactly one of `anilistId`, `anidbId` or `malId`
+- An anime id replaces the TVDB-space ids; it cannot be combined with one, and `season`, `mapping` and `tvdbEpisodeId` are refused beside it
+- With an anime id, a TV submission sends `episode` as a single number (the number within that entry) and no `season`; omit `episode` with `type: 'movie'` to report an anime film
 - Use either seconds or milliseconds, not both
 - `intro` and `recap` allow `null` starts
 - `credits` and `preview` allow `null` ends

@@ -46,6 +46,7 @@ so the agent never works from stale or generic knowledge. Types are declared in
 - `GET /media` works without auth and can optionally use a current user API key
 - `POST /submit` and `POST /map` require the current user's API key so requests act on that account
 - TVDB-primary identity: address a media with `tvdbId` (preferred), `tmdbId` or `imdbId`
+- Anime support: address a media with exactly one of `anilistId`, `anidbId` or `malId` instead, and the API resolves it into TVDB coordinates for you
 - Episode-order `mapping` support (`default`, `official`, `dvd`, `alternate`, `absolute`, `regional`, plus Jellyfin aliases)
 - Normalized timestamp handling keeps `null` end times as "end of media" and converts `null` starts to `0`
 - Reusable client or standalone function usage
@@ -74,6 +75,19 @@ const publicEpisodeMedia = await client.getMedia({
   season: 1,
   episode: 1,
 });
+
+// Anime lookup: an AniList, AniDB or MyAnimeList id replaces the TVDB-space ids.
+// `episode` is the number within that anime; omit it to address an anime film.
+const animeEpisode = await client.getMedia({
+  anilistId: 21,
+  episode: 1,
+});
+
+if (animeEpisode.kind === 'media') {
+  console.log(animeEpisode.tvdbId, animeEpisode.season, animeEpisode.episode);
+  // The id mapping release the answer was resolved from, from X-Animap-Release.
+  console.log(animeEpisode.animapRelease);
+}
 
 // `getMedia()` returns a discriminated union; narrow it with `kind`.
 if (publicEpisodeMedia.kind === 'media') {
@@ -135,6 +149,18 @@ const mapping = await client.mapSubmission(
 - TVDB is the identity in v4: prefer `tvdbId`
 - `tmdbId` and `imdbId` are accepted as alternate ways to address a media and are resolved server-side (slower)
 - Provide at least one identity per request; the API resolves them in the priority order `tvdbId` -> `tmdbId` -> `imdbId`
+
+### Anime
+
+- An anime is addressed by exactly one of `anilistId`, `anidbId` or `malId`
+- That space is an alternative to `tvdbId`/`tmdbId`/`imdbId`, never a companion: an anime id beside a TVDB-space id, or two anime ids at once, is a `400`
+- The id resolves through the anime id mapping into TVDB `official` order, so `episode` is the number within that entry and needs no `season`
+- `season`, `mapping` and `tvdbEpisodeId` are refused beside an anime id: the mapping supplies the season and the order, and the id is what is being resolved
+- An anime id with no `episode` addresses the entry's film; a series entry without one is a `400`
+- `getMedia()` answers with the ordinary TVDB body: `tvdbId` always, plus `season`/`episode` when the answer is about one TVDB episode. An anime film is a `movie` with neither, and an episode-list answer carries `episodes` instead. Anime-addressed answers also carry `animapRelease`, the mapping release taken from the `X-Animap-Release` header
+- Errors are codes worth branching on: `anime_mapping_unavailable` is retryable shortly, `anime_not_mapped` only after a newer mapping release, `anime_episode_unmapped` and `anime_mapping_default_only` not at all, and `anime_id_ambiguous`/`anime_episode_combined` mean the id or episode does not pick one TVDB episode
+- Cache the resolved `tvdbId`/`season`/`episode` and keep using them, so the mapping is only consulted once per media
+- `submitMediaTimestamp()` and `mapSubmission()` accept the same ids, with `episode` limited to a single number
 
 ### Get Media Timestamps
 
