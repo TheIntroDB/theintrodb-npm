@@ -43,6 +43,9 @@
   "engines": {
     "node": ">=18.0"
   },
+  "pnpm": {
+    "onlyBuiltDependencies": ["@swc/core"]
+  },
   "keywords": [
     "theintrodb",
     "skip-intro",
