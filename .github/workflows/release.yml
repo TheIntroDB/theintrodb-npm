@@ -91,6 +91,27 @@ jobs:
       - name: Build
         run: pnpm build
 
+      - name: Check the repository URL provenance will look for
+        # npm compares package.json's repository URL to the repository in the
+        # provenance attestation case-sensitively, and rejects the tarball with a
+        # bare E422 only after it has been packed and signed. Fail here instead,
+        # where the message says what is wrong.
+        env:
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+
+          url="$(node -p "require('./package.json').repository.url")"
+          url="${url#git+}"
+          want="https://github.com/${REPO}"
+          case "${url}" in
+            "${want}"|"${want}.git") ;;
+            *)
+              echo "::error::package.json repository.url is '${url}', but npm's provenance check expects '${want}'."
+              exit 1
+              ;;
+          esac
+
       - name: Publish to npm
         # Provenance ties the tarball to this commit and workflow, which is what
         # `id-token: write` above is for.
