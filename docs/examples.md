@@ -120,7 +120,9 @@ The body is the ordinary TVDB body, so `episode.tvdbId`, `episode.season` and `e
 
 ```ts
 if (episode.kind === 'media') {
-  await cacheCoordinates(21, {
+  // Key on the id space, the id and the episode: `anilist:21` alone would let
+  // episode 1 and episode 2 of the same anime share one cached coordinate.
+  await cacheCoordinates('anilist:21:episode:1', {
     tvdbId: episode.tvdbId,
     season: episode.season,
     episode: episode.episode,

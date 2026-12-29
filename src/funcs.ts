@@ -335,6 +335,36 @@ function addAnimeCoordinateIssues(
 }
 
 /**
+ * The numeric cap a selection expression must respect.
+ *
+ * The schema caps the numeric form on its own; a string only gets syntax
+ * checked there, so every number inside a list or range (`'1,3-4,6'`) is
+ * checked here. Numbers are the only thing the pattern lets through, so the
+ * split cannot produce a non-number.
+ */
+function addSelectionBoundIssues(
+  value: EpisodeSelection | undefined,
+  max: number,
+  field: 'season' | 'episode',
+  ctx: z.RefinementCtx
+): void {
+  if (typeof value !== 'string') {
+    return;
+  }
+
+  for (const number of value.split(/[,-]/).map(part => Number(part.trim()))) {
+    if (number > max) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: `\`${field}\` must be at most ${max}; got ${number}.`,
+        path: [field],
+      });
+      return;
+    }
+  }
+}
+
+/**
  * The coordinate rules an anime id carries on `/submit` and `/map`: one episode
  * number, required for a TV request, and absent for a film.
  */
@@ -468,6 +498,9 @@ const submitMediaInputSchema = z
 
     const anime = usesAnimeId(value);
 
+    addSelectionBoundIssues(value.season, MAX_SEASON, 'season', ctx);
+    addSelectionBoundIssues(value.episode, MAX_EPISODE, 'episode', ctx);
+
     if (anime) {
       // An anime id resolves to one TVDB episode through the mapping, so it
       // carries its own coordinate rules instead of the TVDB pair rule below.
@@ -591,6 +624,9 @@ const mapSubmissionInputSchema = z
     );
 
     const anime = usesAnimeId(value);
+
+    addSelectionBoundIssues(value.season, MAX_SEASON, 'season', ctx);
+    addSelectionBoundIssues(value.episode, MAX_EPISODE, 'episode', ctx);
 
     if (anime) {
       addAnimeCoordinateIssues(value, ctx);
@@ -736,7 +772,14 @@ export async function getMedia(
     { method: 'GET', path: '/media', query, operationName: 'getMedia' },
     transport
   );
-  return parseMediaResponse(response.body, readAnimapRelease(response.headers));
+  // The header names the anime id mapping release, so it only describes an
+  // anime-addressed request. Ignoring it otherwise keeps `animapRelease` the
+  // promise the docs make: absent, not null, for a TVDB-addressed answer.
+  const animapRelease = usesAnimeId(parsedParams)
+    ? readAnimapRelease(response.headers)
+    : undefined;
+
+  return parseMediaResponse(response.body, animapRelease);
 }
 
 export async function submitMediaTimestamp(

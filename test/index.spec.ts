@@ -809,6 +809,37 @@ describe('TheIntroDB package', () => {
   });
 
   describe('anime ids', () => {
+    it('refuses a coordinate past the maximum inside a list or range', () => {
+      const submit = {
+        imdbId: 'tt0111161',
+        type: 'tv' as const,
+        segment: 'intro' as const,
+        startSec: 0,
+        endSec: 90,
+      };
+
+      expect(() =>
+        serializeSubmissionRequest({
+          ...submit,
+          season: '1',
+          episode: '1-10001',
+        })
+      ).toThrow(TheIntroDbValidationError);
+
+      expect(() =>
+        serializeSubmissionRequest({ ...submit, season: '10000', episode: 1 })
+      ).toThrow(TheIntroDbValidationError);
+
+      // The documented boundaries themselves stay accepted.
+      expect(
+        serializeSubmissionRequest({
+          ...submit,
+          season: '9999',
+          episode: '10000',
+        })
+      ).toMatchObject({ season: '9999', episode: '10000' });
+    });
+
     it('addresses a media by an anime id instead of a TVDB-space id', async () => {
       const fetchMock = createFetchMock(
         createResponse({
@@ -858,6 +889,25 @@ describe('TheIntroDB package', () => {
       const result = await getMedia({ tvdbId: 169 }, { fetch: fetchMock });
 
       expect(result.animapRelease).toBeUndefined();
+      expect('animapRelease' in result).toBe(false);
+    });
+
+    it('ignores X-Animap-Release on a TVDB-addressed answer', async () => {
+      // The header describes how an anime id resolved, so it says nothing
+      // about a TVDB-addressed request even if a proxy passes it through.
+      const fetchMock = createFetchMock(
+        createResponse({
+          body: MOVIE_MEDIA_BODY,
+          headers: { 'X-Animap-Release': 'v2026.12.21' },
+        })
+      );
+
+      const result = await getMedia({ tvdbId: 169 }, { fetch: fetchMock });
+
+      expect(fetchMock).toHaveBeenCalledWith(
+        `${V4_BASE}/media?tvdb_id=169`,
+        expect.any(Object)
+      );
       expect('animapRelease' in result).toBe(false);
     });
 

@@ -157,8 +157,8 @@ const mapping = await client.mapSubmission(
 - The id resolves through the anime id mapping into TVDB `official` order, so `episode` is the number within that entry and needs no `season`
 - `season`, `mapping` and `tvdbEpisodeId` are refused beside an anime id: the mapping supplies the season and the order, and the id is what is being resolved
 - An anime id with no `episode` addresses the entry's film; a series entry without one is a `400`
-- `getMedia()` answers with the ordinary TVDB body (`tvdbId`, `season`, `episode` included) plus `animapRelease`, the mapping release taken from the `X-Animap-Release` header
-- Errors are codes worth branching on: `anime_not_mapped` and `anime_mapping_unavailable` are retryable, `anime_episode_unmapped` and `anime_mapping_default_only` are not, and `anime_id_ambiguous`/`anime_episode_combined` mean the id or episode does not pick one TVDB episode
+- `getMedia()` answers with the ordinary TVDB body: `tvdbId` always, plus `season`/`episode` when the answer is about one TVDB episode. An anime film is a `movie` with neither, and an episode-list answer carries `episodes` instead. Anime-addressed answers also carry `animapRelease`, the mapping release taken from the `X-Animap-Release` header
+- Errors are codes worth branching on: `anime_mapping_unavailable` is retryable shortly, `anime_not_mapped` only after a newer mapping release, `anime_episode_unmapped` and `anime_mapping_default_only` not at all, and `anime_id_ambiguous`/`anime_episode_combined` mean the id or episode does not pick one TVDB episode
 - Cache the resolved `tvdbId`/`season`/`episode` and keep using them, so the mapping is only consulted once per media
 - `submitMediaTimestamp()` and `mapSubmission()` accept the same ids, with `episode` limited to a single number
 

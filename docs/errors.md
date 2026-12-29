@@ -58,7 +58,9 @@ Useful properties:
 
 Common codes:
 
-- `no_submissions`, `episode_not_found`, `media_not_found` (`404`): the media resolved but there is nothing to return for it. A `no_submissions` answer is what a "no data yet" client state should key on.
+- `no_submissions` (`404`): the media resolved and has nothing accepted yet. This is the "no data yet" state to key a client on.
+- `episode_not_found` (`404`): the media resolved, but the requested `season`/`episode` or `tvdbEpisodeId` does not exist in it.
+- `media_not_found` (`404`): the media id did not resolve at all.
 - `anime_not_mapped` (`404`): the anime id is not in the id mapping release, or the release places no such episode. Retry after a newer release.
 - `anime_mapping_unavailable` (`503`): the mapping has not finished loading. Retry shortly.
 - `anime_episode_unmapped` (`404`): the mapping states that episode is nowhere on TVDB. Retrying will not help.
