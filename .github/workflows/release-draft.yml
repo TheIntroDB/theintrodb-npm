@@ -12,12 +12,6 @@ on:
   push:
     branches:
       - main
-    paths-ignore:
-      # release.yml writes this once it has published; ignoring it keeps its
-      # release commit from immediately opening an empty draft.
-      - package.json
-      - pnpm-lock.yaml
-      - '**/*.md'
   workflow_dispatch:
 
 permissions:
@@ -30,6 +24,12 @@ concurrency:
 
 jobs:
   update_release_draft:
+    # Every push counts, including a dependency-only or documentation-only one:
+    # the draft is rebuilt from all PRs since the last release, and a push that
+    # opens no draft still has to refresh what the next publish would say. The
+    # one exception is release.yml's own version commit, which would immediately
+    # open an empty draft for a version that was just released.
+    if: ${{ github.event_name == 'workflow_dispatch' || !startsWith(github.event.head_commit.message, 'chore(release)') }}
     runs-on: ubuntu-latest
     steps:
       - name: Update Draft

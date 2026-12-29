@@ -5,9 +5,10 @@
 # version anymore, so the number proposed here is the number that ships — edit
 # the tag on the draft before publishing if the proposal is not what you want.
 #
-# Notes come from merged pull requests, so the pull request title is what
-# classifies a change: `feat(media): ...` drafts a minor, `fix(...)` a patch, a
-# `BREAKING CHANGE:` footer a major, and anything unmatched a patch.
+# Notes come from merged pull requests, and release-drafter only ever reads the
+# pull request — the title it classifies, the labels it matches. A commit body's
+# `BREAKING CHANGE:` footer is invisible to it, so a breaking change is announced
+# in the title (`feat(api)!: ...`) or with the `breaking` label.
 
 tag-prefix: v
 version-template: '$MAJOR.$MINOR.$PATCH'
@@ -19,8 +20,12 @@ categories:
   - title: ':boom: Breaking changes'
     semver-increment: major
     when:
-      conventional:
-        breaking: true
+      # `!` after the type or scope in the pull request title.
+      - conventional:
+          breaking: true
+      # Or the label, for a breaking change that reads better in prose than as a
+      # title suffix. Either route drafts the same major.
+      - labels: [breaking]
 
   - title: ':tada: New features'
     semver-increment: minor

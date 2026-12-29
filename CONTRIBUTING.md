@@ -56,7 +56,7 @@ the version the draft proposes. Use the Conventional Commits spec:
 - `feat(scope): ...` for features (minor release)
 - `fix(scope): ...` for bug fixes (patch release)
 - `build(deps): ...` for dependency updates (patch release)
-- Breaking changes: add `BREAKING CHANGE:` in the commit body (major release)
+- Breaking changes: `feat(api)!: ...` in the pull request title, or the `breaking` label (major release). The drafter reads the pull request, never a commit body's `BREAKING CHANGE:` footer.
 
 There is a commitizen setup for guided commits:
 
