@@ -210,7 +210,7 @@ function validateEpisodeOrder(
 ): void {
   if (normalizeEpisodeOrder(value) == null) {
     ctx.addIssue({
-      code: z.ZodIssueCode.custom,
+      code: 'custom',
       message: `Unknown episode order \`${value}\`. Use one of ${EPISODE_ORDERS.join(
         ', '
       )}, or an accepted alias (e.g. \`aired\`, \`altdvd\`, \`alttwo\`, \`streaming\`).`,
@@ -268,7 +268,7 @@ function addMediaIdentityIssues(
 
   if (animeKey == null && !hasTvdbSpaceId) {
     ctx.addIssue({
-      code: z.ZodIssueCode.custom,
+      code: 'custom',
       message: missingMessage,
       path: ['tvdbId'],
     });
@@ -277,7 +277,7 @@ function addMediaIdentityIssues(
 
   if (animeKey != null && hasTvdbSpaceId) {
     ctx.addIssue({
-      code: z.ZodIssueCode.custom,
+      code: 'custom',
       message: `\`${animeKey}\` is an alternative to \`tvdbId\`/\`tmdbId\`/\`imdbId\`, not a companion: send one or the other.`,
       path: [animeKey],
     });
@@ -285,7 +285,7 @@ function addMediaIdentityIssues(
 
   if (countAnimeIds(value) > 1) {
     ctx.addIssue({
-      code: z.ZodIssueCode.custom,
+      code: 'custom',
       message: 'Send only one of `anilistId`, `anidbId`, or `malId`.',
       path: [animeKey ?? 'anilistId'],
     });
@@ -308,7 +308,7 @@ function addAnimeCoordinateIssues(
 ): void {
   if (value.season != null) {
     ctx.addIssue({
-      code: z.ZodIssueCode.custom,
+      code: 'custom',
       message:
         '`season` is not accepted with an anime id: the mapping supplies the season.',
       path: ['season'],
@@ -317,7 +317,7 @@ function addAnimeCoordinateIssues(
 
   if (value.mapping != null && value.mapping.trim() !== '') {
     ctx.addIssue({
-      code: z.ZodIssueCode.custom,
+      code: 'custom',
       message:
         '`mapping` is not accepted with an anime id: the id resolves into TVDB `official` order on its own.',
       path: ['mapping'],
@@ -326,7 +326,7 @@ function addAnimeCoordinateIssues(
 
   if (value.tvdbEpisodeId != null) {
     ctx.addIssue({
-      code: z.ZodIssueCode.custom,
+      code: 'custom',
       message:
         '`tvdbEpisodeId` is not accepted with an anime id: the id is what is being resolved.',
       path: ['tvdbEpisodeId'],
@@ -355,7 +355,7 @@ function addSelectionBoundIssues(
   for (const number of value.split(/[,-]/).map(part => Number(part.trim()))) {
     if (number > max) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         message: `\`${field}\` must be at most ${max}; got ${number}.`,
         path: [field],
       });
@@ -374,7 +374,7 @@ function addAnimeSelectionIssues(
 ): void {
   if (!isSingleCoordinate(value.episode)) {
     ctx.addIssue({
-      code: z.ZodIssueCode.custom,
+      code: 'custom',
       message:
         '`episode` must be a single number with an anime id: the mapping states one coordinate per episode.',
       path: ['episode'],
@@ -383,7 +383,7 @@ function addAnimeSelectionIssues(
 
   if (value.type === 'tv' && value.episode == null) {
     ctx.addIssue({
-      code: z.ZodIssueCode.custom,
+      code: 'custom',
       message:
         '`episode` is required with an anime id when `type` is `tv`; omit it only to address an anime film with `type: "movie"`.',
       path: ['episode'],
@@ -392,7 +392,7 @@ function addAnimeSelectionIssues(
 
   if (value.type === 'movie' && value.episode != null) {
     ctx.addIssue({
-      code: z.ZodIssueCode.custom,
+      code: 'custom',
       message:
         "`episode` must be omitted with an anime id when `type` is `movie`: an anime id with no episode addresses the entry's film.",
       path: ['episode'],
@@ -439,7 +439,7 @@ const getMediaParamsSchema = z
       addAnimeCoordinateIssues(value, ctx);
     } else if ((value.season != null) !== (value.episode != null)) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         message: '`season` and `episode` must be provided together.',
         path: value.season != null ? ['episode'] : ['season'],
       });
@@ -509,7 +509,7 @@ const submitMediaInputSchema = z
     } else if (value.type === 'tv') {
       if (value.season == null || value.episode == null) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: 'custom',
           message: '`season` and `episode` are required when `type` is `tv`.',
           path: ['season'],
         });
@@ -520,7 +520,7 @@ const submitMediaInputSchema = z
           !isSingleCoordinate(value.episode))
       ) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: 'custom',
           message:
             '`videoDurationMs` is only supported for single TV episodes (season/episode must be single values, not lists or ranges).',
           path: ['videoDurationMs'],
@@ -529,7 +529,7 @@ const submitMediaInputSchema = z
     } else {
       if (value.season != null || value.episode != null) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: 'custom',
           message:
             '`season` and `episode` must be omitted when `type` is `movie`.',
           path: ['season'],
@@ -537,14 +537,14 @@ const submitMediaInputSchema = z
       }
       if (value.mapping != null && value.mapping.trim() !== '') {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: 'custom',
           message: '`mapping` must be omitted when `type` is `movie`.',
           path: ['mapping'],
         });
       }
       if (value.tvdbEpisodeId != null) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: 'custom',
           message: '`tvdbEpisodeId` must be omitted when `type` is `movie`.',
           path: ['tvdbEpisodeId'],
         });
@@ -561,7 +561,7 @@ const submitMediaInputSchema = z
       value.videoDurationMs < MIN_VIDEO_DURATION_MS
     ) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         message: `\`videoDurationMs\` must be 0 (unknown) or at least ${MIN_VIDEO_DURATION_MS}ms.`,
         path: ['videoDurationMs'],
       });
@@ -574,7 +574,7 @@ const submitMediaInputSchema = z
 
     if (!usesSeconds && !usesMilliseconds) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         message: 'Provide either `startSec`/`endSec` or `startMs`/`endMs`.',
         path: ['startMs'],
       });
@@ -583,7 +583,7 @@ const submitMediaInputSchema = z
 
     if (usesSeconds && usesMilliseconds) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         message: 'Use either seconds or milliseconds, not both.',
         path: ['startSec'],
       });
@@ -634,7 +634,7 @@ const mapSubmissionInputSchema = z
     } else if (value.type === 'tv') {
       if (value.season == null || value.episode == null) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: 'custom',
           message: '`season` and `episode` are required when `type` is `tv`.',
           path: ['season'],
         });
@@ -642,7 +642,7 @@ const mapSubmissionInputSchema = z
     } else {
       if (value.season != null || value.episode != null) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: 'custom',
           message:
             '`season` and `episode` must be omitted when `type` is `movie`.',
           path: ['season'],
@@ -650,14 +650,14 @@ const mapSubmissionInputSchema = z
       }
       if (value.mapping != null && value.mapping.trim() !== '') {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: 'custom',
           message: '`mapping` must be omitted when `type` is `movie`.',
           path: ['mapping'],
         });
       }
       if (value.tvdbEpisodeId != null) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: 'custom',
           message: '`tvdbEpisodeId` must be omitted when `type` is `movie`.',
           path: ['tvdbEpisodeId'],
         });
@@ -1485,7 +1485,7 @@ function validateSubmissionTiming(
   if (segment === 'intro' || segment === 'recap') {
     if (endMs == null) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         message: `\`${segment}\` submissions require an end time.`,
         path: ['endMs'],
       });
@@ -1493,7 +1493,7 @@ function validateSubmissionTiming(
   } else {
     if (startMs == null) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         message: `\`${segment}\` submissions require a start time.`,
         path: ['startMs'],
       });
@@ -1571,12 +1571,15 @@ function flattenZodIssues(error: z.ZodError): string[] {
     const path = issue.path;
     const pathLen = path.length;
 
+    // zod 4 types a path as `PropertyKey[]`, so a segment may be a symbol,
+    // which neither a template nor `join` will convert implicitly.
     if (pathLen === 0) {
       result[i] = issue.message;
     } else if (pathLen === 1) {
-      result[i] = `${path[0]}: ${issue.message}`;
+      result[i] = `${String(path[0])}: ${issue.message}`;
     } else {
-      result[i] = `${path.join('.')}: ${issue.message}`;
+      result[i] =
+        `${path.map(segment => String(segment)).join('.')}: ${issue.message}`;
     }
   }
 
