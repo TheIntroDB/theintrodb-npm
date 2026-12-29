@@ -1,50 +1,123 @@
 name: Release
+
+# Publishes the version a published GitHub Release names.
+#
+# The draft from release-draft.yml is the release itself: publishing it creates
+# the tag, and this workflow takes that tag as the version of record. It does not
+# compute one — the draft proposed the number and publishing it is the decision
+# that it ships.
+#
+# workflow_dispatch re-runs a publish that stopped after the tag already existed
+# (an npm outage, a rotated token), without unpublishing the release to recreate it.
+
 on:
-  workflow_call:
-    secrets:
-      NPM_TOKEN:
-        required: true
+  release:
+    types: [published]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Published release tag to publish, e.g. v4.1.0'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  id-token: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
-  release:
+  publish:
     name: Release
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      issues: write
-      pull-requests: write
-      id-token: write
     steps:
-      - name: Checkout
+      - name: Resolve the version from the tag
+        id: version
+        env:
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          set -euo pipefail
+
+          version="${TAG#v}"
+          if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z][0-9A-Za-z.-]*)?$'; then
+            echo "::error::'${TAG}' is not a vX.Y.Z tag, and the tag is the version this workflow publishes."
+            exit 1
+          fi
+
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout the tag
         uses: actions/checkout@v7
         with:
+          # The tag, not main: what ships is what was tagged, even if main has
+          # moved on since the draft was published.
+          ref: ${{ steps.version.outputs.tag }}
           fetch-depth: 0
+
       - name: Setup pnpm
         uses: pnpm/action-setup@v6
         with:
           version: 10
+
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          # semantic-release 26 refuses to run on anything older than 26.13,
-          # so the release job is the one place that needs the newer runtime.
-          node-version: 26.x
+          node-version: 22.x
           cache: pnpm
-      # pnpm, not npm: this repo ships a pnpm lockfile and no package-lock.json,
-      # so `npm i` would resolve a different dependency tree than CI tested.
+          # Writes the .npmrc `npm publish` authenticates with, and enables the
+          # provenance statement below.
+          registry-url: https://registry.npmjs.org
+
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-      - name: Build
-        run: pnpm build
+
+      - name: Put the tag's version in package.json
+        # --no-git-tag-version: the tag is what started this run.
+        # --allow-same-version: a re-run finds the version already in place.
+        run: npm version "${{ steps.version.outputs.version }}" --no-git-tag-version --allow-same-version
+
+      - name: Lint
+        run: pnpm exec biome ci ./src ./test
+
+      - name: Typecheck
+        run: pnpm typecheck
+
       - name: Test
         run: pnpm test
-      - name: Release
+
+      - name: Build
+        run: pnpm build
+
+      - name: Publish to npm
+        # Provenance ties the tarball to this commit and workflow, which is what
+        # `id-token: write` above is for.
+        run: npm publish --provenance --access public
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: npx semantic-release
-      - name: Upload Code Coverage
-        uses: codecov/codecov-action@v7
-        with:
-          token: ${{ secrets.CODECOV_TOKEN }}
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+      - name: Record the version on main
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          set -euo pipefail
+
+          # The tagged commit still carries the previous version, so the number
+          # only becomes visible in the repository here.
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git fetch origin main
+          git switch --force-create main origin/main
+          npm version "${VERSION}" --no-git-tag-version --allow-same-version
+
+          if git diff --quiet -- package.json; then
+            echo "main already records ${VERSION}."
+            exit 0
+          fi
+
+          git commit -m "chore(release): ${TAG}" -- package.json
+          git push origin main
