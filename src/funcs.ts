@@ -4,6 +4,7 @@
 /* eslint-disable @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-return, @typescript-eslint/restrict-template-expressions */
 import { z } from 'zod';
 import type {
+  AnimeIdParam,
   EpisodeOrder,
   EpisodeOrderInput,
   EpisodeSelection,
@@ -50,7 +51,7 @@ import {
 const DEFAULT_BASE_URL = 'https://api.theintrodb.org/v4';
 const MAX_TVDB_ID = 100_000_000;
 const MAX_TMDB_ID = 10_000_000;
-const MAX_SEASON = 1000;
+const MAX_SEASON = 9999;
 const MAX_EPISODE = 10_000;
 const MAX_TIMESTAMP_SECONDS = 21_600;
 const MAX_TIMESTAMP_MS = 21_600_000;
@@ -64,10 +65,18 @@ const EPISODE_SELECTION_PATTERN =
 const mediaTypeSchema = z.enum(MEDIA_TYPES);
 const segmentTypeSchema = z.enum(SEGMENT_TYPES);
 const submissionStatusSchema = z.enum(SUBMISSION_STATUSES);
-const episodeSelectionSchema = z.union([
-  z.number().int().min(0),
-  z.string().regex(EPISODE_SELECTION_PATTERN),
-]);
+
+function selectionSchema(max: number) {
+  return z.union([
+    z.number().int().min(0).max(max),
+    z.string().regex(EPISODE_SELECTION_PATTERN),
+  ]);
+}
+
+// `season` reaches 9999 because TVDB numbers the seasons of a year-based series
+// by year (e.g. 2024); `episode` stops at 10000.
+const seasonSelectionSchema = selectionSchema(MAX_SEASON);
+const episodeSelectionSchema = selectionSchema(MAX_EPISODE);
 
 const segmentTimestampRawSchema = z.object({
   start_ms: z.number().int().min(0).nullable(),
@@ -210,12 +219,155 @@ function validateEpisodeOrder(
   }
 }
 
-function hasNoMediaIdentity(value: {
+interface MediaIdentityInput {
   tvdbId?: number;
   tmdbId?: number;
   imdbId?: string;
-}): boolean {
-  return value.tvdbId == null && value.tmdbId == null && value.imdbId == null;
+  anilistId?: number;
+  anidbId?: number;
+  malId?: number;
+}
+
+/**
+ * The first anime id supplied, if any. The API has no priority order inside the
+ * anime id space, so which one is named only decides which field carries the
+ * "one id only" issue.
+ */
+function animeIdentityKey(value: MediaIdentityInput): AnimeIdParam | undefined {
+  if (value.anilistId != null) return 'anilistId';
+  if (value.anidbId != null) return 'anidbId';
+  if (value.malId != null) return 'malId';
+  return undefined;
+}
+
+function countAnimeIds(value: MediaIdentityInput): number {
+  return [value.anilistId, value.anidbId, value.malId].filter(id => id != null)
+    .length;
+}
+
+/** True when the request addresses the media by an anime id. */
+function usesAnimeId(value: MediaIdentityInput): boolean {
+  return animeIdentityKey(value) != null;
+}
+
+/**
+ * Applies the identity rules the API applies to every media request: at least
+ * one id, at most one anime id, and never an anime id beside a TVDB-space id.
+ *
+ * Catching them here turns a `400` round trip into a local
+ * `TheIntroDbValidationError` naming the offending field.
+ */
+function addMediaIdentityIssues(
+  value: MediaIdentityInput,
+  ctx: z.RefinementCtx,
+  missingMessage: string
+): void {
+  const animeKey = animeIdentityKey(value);
+  const hasTvdbSpaceId =
+    value.tvdbId != null || value.tmdbId != null || value.imdbId != null;
+
+  if (animeKey == null && !hasTvdbSpaceId) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: missingMessage,
+      path: ['tvdbId'],
+    });
+    return;
+  }
+
+  if (animeKey != null && hasTvdbSpaceId) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: `\`${animeKey}\` is an alternative to \`tvdbId\`/\`tmdbId\`/\`imdbId\`, not a companion: send one or the other.`,
+      path: [animeKey],
+    });
+  }
+
+  if (countAnimeIds(value) > 1) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: 'Send only one of `anilistId`, `anidbId`, or `malId`.',
+      path: [animeKey ?? 'anilistId'],
+    });
+  }
+}
+
+/**
+ * Refuses the coordinates the API refuses beside an anime id: the mapping
+ * supplies the season and states the order, and the anime id is what is being
+ * resolved, so a `season`, a `mapping` or a `tvdbEpisodeId` sent with one is a
+ * `400`.
+ */
+function addAnimeCoordinateIssues(
+  value: {
+    season?: EpisodeSelection;
+    mapping?: string;
+    tvdbEpisodeId?: number;
+  },
+  ctx: z.RefinementCtx
+): void {
+  if (value.season != null) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message:
+        '`season` is not accepted with an anime id: the mapping supplies the season.',
+      path: ['season'],
+    });
+  }
+
+  if (value.mapping != null && value.mapping !== '') {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message:
+        '`mapping` is not accepted with an anime id: the id resolves into TVDB `official` order on its own.',
+      path: ['mapping'],
+    });
+  }
+
+  if (value.tvdbEpisodeId != null) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message:
+        '`tvdbEpisodeId` is not accepted with an anime id: the id is what is being resolved.',
+      path: ['tvdbEpisodeId'],
+    });
+  }
+}
+
+/**
+ * The coordinate rules an anime id carries on `/submit` and `/map`: one episode
+ * number, required for a TV request, and absent for a film.
+ */
+function addAnimeSelectionIssues(
+  value: { type: string; episode?: EpisodeSelection },
+  ctx: z.RefinementCtx
+): void {
+  if (!isSingleCoordinate(value.episode)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message:
+        '`episode` must be a single number with an anime id: the mapping states one coordinate per episode.',
+      path: ['episode'],
+    });
+  }
+
+  if (value.type === 'tv' && value.episode == null) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message:
+        '`episode` is required with an anime id when `type` is `tv`; omit it only to address an anime film with `type: "movie"`.',
+      path: ['episode'],
+    });
+  }
+
+  if (value.type === 'movie' && value.episode != null) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message:
+        "`episode` must be omitted with an anime id when `type` is `movie`: an anime id with no episode addresses the entry's film.",
+      path: ['episode'],
+    });
+  }
 }
 
 function isSingleCoordinate(value: EpisodeSelection | undefined): boolean {
@@ -229,6 +381,9 @@ const getMediaParamsSchema = z
     tvdbId: z.number().int().min(1).max(MAX_TVDB_ID).optional(),
     tmdbId: z.number().int().min(1).max(MAX_TMDB_ID).optional(),
     imdbId: z.string().regex(IMDB_ID_PATTERN).optional(),
+    anilistId: z.number().int().min(1).optional(),
+    anidbId: z.number().int().min(1).optional(),
+    malId: z.number().int().min(1).optional(),
     season: z.number().int().min(0).max(MAX_SEASON).optional(),
     episode: z.number().int().min(0).max(MAX_EPISODE).optional(),
     mapping: z.string().optional(),
@@ -241,22 +396,22 @@ const getMediaParamsSchema = z
     details: z.boolean().optional(),
   })
   .superRefine((value, ctx) => {
-    if (hasNoMediaIdentity(value)) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: 'Provide at least one of `tvdbId`, `tmdbId`, or `imdbId`.',
-        path: ['tvdbId'],
-      });
-    }
+    addMediaIdentityIssues(
+      value,
+      ctx,
+      'Provide at least one of `tvdbId`, `tmdbId`, `imdbId`, `anilistId`, `anidbId`, or `malId`.'
+    );
 
-    const hasSeason = value.season != null;
-    const hasEpisode = value.episode != null;
-
-    if (hasSeason !== hasEpisode) {
+    if (usesAnimeId(value)) {
+      // An anime id supplies the season, the order and the episode record, so
+      // the season/episode pair rule does not apply: `episode` alone is the
+      // entry's episode, and no `episode` is the entry's film.
+      addAnimeCoordinateIssues(value, ctx);
+    } else if ((value.season != null) !== (value.episode != null)) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         message: '`season` and `episode` must be provided together.',
-        path: hasSeason ? ['episode'] : ['season'],
+        path: value.season != null ? ['episode'] : ['season'],
       });
     }
 
@@ -270,9 +425,12 @@ const submitMediaInputSchema = z
     tvdbId: z.number().int().min(1).max(MAX_TVDB_ID).optional(),
     tmdbId: z.number().int().min(1).max(MAX_TMDB_ID).optional(),
     imdbId: z.string().regex(IMDB_ID_PATTERN).optional(),
+    anilistId: z.number().int().min(1).optional(),
+    anidbId: z.number().int().min(1).optional(),
+    malId: z.number().int().min(1).optional(),
     type: mediaTypeSchema,
     segment: segmentTypeSchema,
-    season: episodeSelectionSchema.optional(),
+    season: seasonSelectionSchema.optional(),
     episode: episodeSelectionSchema.optional(),
     mapping: z.string().optional(),
     tvdbEpisodeId: z.number().int().min(1).optional(),
@@ -302,16 +460,20 @@ const submitMediaInputSchema = z
     endMs: z.number().int().min(0).max(MAX_TIMESTAMP_MS).nullable().optional(),
   })
   .superRefine((value, ctx) => {
-    if (hasNoMediaIdentity(value)) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message:
-          'Provide at least one of `tvdbId`, `tmdbId`, or `imdbId` as the media identifier.',
-        path: ['tvdbId'],
-      });
-    }
+    addMediaIdentityIssues(
+      value,
+      ctx,
+      'Provide at least one of `tvdbId`, `tmdbId`, `imdbId`, `anilistId`, `anidbId`, or `malId` as the media identifier.'
+    );
 
-    if (value.type === 'tv') {
+    const anime = usesAnimeId(value);
+
+    if (anime) {
+      // An anime id resolves to one TVDB episode through the mapping, so it
+      // carries its own coordinate rules instead of the TVDB pair rule below.
+      addAnimeCoordinateIssues(value, ctx);
+      addAnimeSelectionIssues(value, ctx);
+    } else if (value.type === 'tv') {
       if (value.season == null || value.episode == null) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
@@ -410,8 +572,11 @@ const mapSubmissionInputSchema = z
     tvdbId: z.number().int().min(1).max(MAX_TVDB_ID).optional(),
     tmdbId: z.number().int().min(1).max(MAX_TMDB_ID).optional(),
     imdbId: z.string().regex(IMDB_ID_PATTERN).optional(),
+    anilistId: z.number().int().min(1).optional(),
+    anidbId: z.number().int().min(1).optional(),
+    malId: z.number().int().min(1).optional(),
     type: mediaTypeSchema,
-    season: episodeSelectionSchema.optional(),
+    season: seasonSelectionSchema.optional(),
     episode: episodeSelectionSchema.optional(),
     mapping: z.string().optional(),
     tvdbEpisodeId: z.number().int().min(1).optional(),
@@ -419,16 +584,18 @@ const mapSubmissionInputSchema = z
     episodeTitle: z.string().optional(),
   })
   .superRefine((value, ctx) => {
-    if (hasNoMediaIdentity(value)) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message:
-          'Provide at least one of `tvdbId`, `tmdbId`, or `imdbId` as the media identifier.',
-        path: ['tvdbId'],
-      });
-    }
+    addMediaIdentityIssues(
+      value,
+      ctx,
+      'Provide at least one of `tvdbId`, `tmdbId`, `imdbId`, `anilistId`, `anidbId`, or `malId` as the media identifier.'
+    );
 
-    if (value.type === 'tv') {
+    const anime = usesAnimeId(value);
+
+    if (anime) {
+      addAnimeCoordinateIssues(value, ctx);
+      addAnimeSelectionIssues(value, ctx);
+    } else if (value.type === 'tv') {
       if (value.season == null || value.episode == null) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
@@ -565,11 +732,11 @@ export async function getMedia(
   );
   const transport = resolveTransport(transportOptions);
   const query = buildMediaQuery(parsedParams, true);
-  const body = await requestJson(
+  const response = await requestJson(
     { method: 'GET', path: '/media', query, operationName: 'getMedia' },
     transport
   );
-  return parseMediaResponse(body);
+  return parseMediaResponse(response.body, readAnimapRelease(response.headers));
 }
 
 export async function submitMediaTimestamp(
@@ -578,7 +745,7 @@ export async function submitMediaTimestamp(
 ): Promise<SubmissionResponse> {
   const payload = serializeSubmissionRequest(input);
   const transport = resolveTransport(transportOptions);
-  const body = await requestJson(
+  const response = await requestJson(
     {
       method: 'POST',
       path: '/submit',
@@ -588,7 +755,7 @@ export async function submitMediaTimestamp(
     },
     transport
   );
-  return parseSubmissionResponse(body);
+  return parseSubmissionResponse(response.body);
 }
 
 export async function mapSubmission(
@@ -597,7 +764,7 @@ export async function mapSubmission(
 ): Promise<MapResult> {
   const payload = serializeMapRequest(input);
   const transport = resolveTransport(transportOptions);
-  const body = await requestJson(
+  const response = await requestJson(
     {
       method: 'POST',
       path: '/map',
@@ -607,7 +774,7 @@ export async function mapSubmission(
     },
     transport
   );
-  return parseMapResponse(body);
+  return parseMapResponse(response.body);
 }
 
 export function buildMediaQuery(
@@ -633,6 +800,18 @@ export function buildMediaQuery(
 
   if (parsedParams.imdbId != null) {
     query.set('imdb_id', parsedParams.imdbId);
+  }
+
+  if (parsedParams.anilistId != null) {
+    query.set('anilist_id', String(parsedParams.anilistId));
+  }
+
+  if (parsedParams.anidbId != null) {
+    query.set('anidb_id', String(parsedParams.anidbId));
+  }
+
+  if (parsedParams.malId != null) {
+    query.set('mal_id', String(parsedParams.malId));
   }
 
   if (parsedParams.season != null) {
@@ -742,28 +921,61 @@ export function serializeMapRequest(
   };
 }
 
-export function parseMediaResponse(body: unknown): MediaResponse {
+/**
+ * Reads the `X-Animap-Release` header, which names the anime id mapping release
+ * an anime-addressed `/media` answer was resolved from.
+ */
+function readAnimapRelease(headers: HeadersLike): string | undefined {
+  const release = headers.get('X-Animap-Release')?.trim();
+  return release ? release : undefined;
+}
+
+/**
+ * Attaches the mapping release to a parsed `/media` response. The field is left
+ * out entirely when the header is absent, so a TVDB-addressed request keeps the
+ * shape it had before anime ids existed.
+ */
+function withAnimapRelease<T extends MediaResponse>(
+  response: T,
+  animapRelease?: string | null
+): T {
+  const release = animapRelease?.trim();
+
+  if (release) {
+    response.animapRelease = release;
+  }
+
+  return response;
+}
+
+export function parseMediaResponse(
+  body: unknown,
+  animapRelease?: string | null
+): MediaResponse {
   const record = isRecord(body) ? body : undefined;
 
   if (record != null && Array.isArray(record.versions)) {
-    return parseMediaVersions(record);
+    return parseMediaVersions(record, animapRelease);
   }
 
   if (record != null && Array.isArray(record.episodes)) {
-    return parseMediaEpisodes(record);
+    return parseMediaEpisodes(record, animapRelease);
   }
 
-  return parseMediaRecord(body);
+  return parseMediaRecord(body, animapRelease);
 }
 
-export function parseMediaRecord(body: unknown): MediaRecord {
+export function parseMediaRecord(
+  body: unknown,
+  animapRelease?: string | null
+): MediaRecord {
   const parsed = safeParseWithSchema<MediaResponseRaw>(
     mediaResponseRawSchema,
     body,
     'Invalid `/media` response payload.'
   );
 
-  return {
+  const record: MediaRecord = {
     kind: 'media',
     tvdbId: parsed.tvdb_id,
     type: parsed.type,
@@ -775,16 +987,21 @@ export function parseMediaRecord(body: unknown): MediaRecord {
     credits: normalizeSegmentCollection(parsed.credits),
     preview: normalizeSegmentCollection(parsed.preview),
   };
+
+  return withAnimapRelease(record, animapRelease);
 }
 
-export function parseMediaVersions(body: unknown): MediaVersions {
+export function parseMediaVersions(
+  body: unknown,
+  animapRelease?: string | null
+): MediaVersions {
   const parsed = safeParseWithSchema<MediaVersionsRaw>(
     mediaVersionsRawSchema,
     body,
     'Invalid `/media` versions response payload.'
   );
 
-  return {
+  const versions: MediaVersions = {
     kind: 'versions',
     tvdbId: parsed.tvdb_id,
     type: parsed.type,
@@ -792,21 +1009,28 @@ export function parseMediaVersions(body: unknown): MediaVersions {
     episode: parsed.episode ?? undefined,
     versions: parsed.versions.map(normalizeMediaVersion),
   };
+
+  return withAnimapRelease(versions, animapRelease);
 }
 
-export function parseMediaEpisodes(body: unknown): MediaEpisodeList {
+export function parseMediaEpisodes(
+  body: unknown,
+  animapRelease?: string | null
+): MediaEpisodeList {
   const parsed = safeParseWithSchema<MediaEpisodeListRaw>(
     mediaEpisodeListRawSchema,
     body,
     'Invalid `/media` episode-list response payload.'
   );
 
-  return {
+  const list: MediaEpisodeList = {
     kind: 'episodes',
     tvdbId: parsed.tvdb_id,
     type: parsed.type,
     episodes: (parsed.episodes ?? []).map(normalizeMediaEpisodeSummary),
   };
+
+  return withAnimapRelease(list, animapRelease);
 }
 
 export function parseSubmissionResponse(body: unknown): SubmissionResponse {
@@ -887,11 +1111,24 @@ function serializeIdentity(input: {
   tvdbId?: number;
   tmdbId?: number;
   imdbId?: string;
-}): { tvdb_id?: number; tmdb_id?: number; imdb_id?: string } {
+  anilistId?: number;
+  anidbId?: number;
+  malId?: number;
+}): {
+  tvdb_id?: number;
+  tmdb_id?: number;
+  imdb_id?: string;
+  anilist_id?: number;
+  anidb_id?: number;
+  mal_id?: number;
+} {
   return {
     tvdb_id: input.tvdbId,
     tmdb_id: input.tmdbId,
     imdb_id: input.imdbId,
+    anilist_id: input.anilistId,
+    anidb_id: input.anidbId,
+    mal_id: input.malId,
   };
 }
 
@@ -997,7 +1234,7 @@ function mergeTransportOptions(
 async function requestJson(
   options: JsonRequestOptions,
   transport: PreparedTransport
-): Promise<unknown> {
+): Promise<{ body: unknown; headers: HeadersLike }> {
   const url = new URL(`${transport.baseUrl}${options.path}`);
 
   if (options.query != null) {
@@ -1100,7 +1337,7 @@ async function requestJson(
     );
   }
 
-  return parsedBody;
+  return { body: parsedBody, headers: response.headers };
 }
 
 function writeLog(

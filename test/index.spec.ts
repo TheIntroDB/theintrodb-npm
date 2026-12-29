@@ -2,8 +2,10 @@
 // Copyright (C) 2026 TheIntroDB
 
 import {
+  ANIME_ID_PARAMS,
   buildMediaQuery,
   createIntroDbClient,
+  ERROR_CODES,
   getMedia,
   mapSubmission,
   normalizeEpisodeOrder,
@@ -472,6 +474,17 @@ describe('TheIntroDB package', () => {
         buildMediaQuery({ tvdbId: 169, mergeUnknown: false }).toString()
       ).toBe('tvdb_id=169&merge_unknown=false');
     });
+
+    it('accepts four-digit seasons and refuses one past the maximum', () => {
+      // TVDB numbers the seasons of a year-based series by year.
+      expect(
+        buildMediaQuery({ tvdbId: 71663, season: 2024, episode: 1 }).toString()
+      ).toBe('tvdb_id=71663&season=2024&episode=1');
+
+      expect(() =>
+        buildMediaQuery({ tvdbId: 71663, season: 10_000, episode: 1 })
+      ).toThrow(TheIntroDbValidationError);
+    });
   });
 
   describe('submitMediaTimestamp', () => {
@@ -718,6 +731,13 @@ describe('TheIntroDB package', () => {
   });
 
   describe('errors and validation', () => {
+    it('documents the codes a client should branch on', () => {
+      expect(ERROR_CODES).toContain('anime_id_ambiguous');
+      expect(ERROR_CODES).toContain('anime_mapping_unavailable');
+      expect(ERROR_CODES).toContain('no_submissions');
+      expect(ERROR_CODES).toContain('specific_media_usage_limit_exceeded');
+    });
+
     it('surfaces API failures with rate-limit and specific-media metadata', async () => {
       const fetchMock = createFetchMock(
         createResponse({
@@ -784,6 +804,187 @@ describe('TheIntroDB package', () => {
         status: 502,
         message: 'TheIntroDB API request failed with status 502.',
         body: '<html>502 Bad Gateway</html>',
+      });
+    });
+  });
+
+  describe('anime ids', () => {
+    it('addresses a media by an anime id instead of a TVDB-space id', async () => {
+      const fetchMock = createFetchMock(
+        createResponse({
+          body: {
+            tvdb_id: 81797,
+            type: 'tv',
+            season: 1,
+            episode: 1,
+            intro: [{ start_ms: 15000, end_ms: 90000 }],
+          },
+          headers: { 'X-Animap-Release': 'v2026.12.21' },
+        })
+      );
+
+      const result = await getMedia(
+        { anilistId: 21, episode: 1 },
+        { fetch: fetchMock }
+      );
+
+      expect(fetchMock).toHaveBeenCalledWith(
+        `${V4_BASE}/media?anilist_id=21&episode=1`,
+        expect.any(Object)
+      );
+
+      if (result.kind !== 'media') throw new Error('unreachable');
+
+      // The body is the ordinary TVDB body the id resolved to.
+      expect(result.tvdbId).toBe(81797);
+      expect(result.season).toBe(1);
+      expect(result.episode).toBe(1);
+      expect(result.animapRelease).toBe('v2026.12.21');
+    });
+
+    it('serializes each anime id under its wire name', () => {
+      expect(buildMediaQuery({ anidbId: 69, episode: 3 }).toString()).toBe(
+        'anidb_id=69&episode=3'
+      );
+      expect(buildMediaQuery({ malId: 21 }).toString()).toBe('mal_id=21');
+      expect(ANIME_ID_PARAMS).toEqual(['anilistId', 'anidbId', 'malId']);
+    });
+
+    it('leaves animapRelease off a TVDB-addressed answer', async () => {
+      const fetchMock = createFetchMock(
+        createResponse({ body: MOVIE_MEDIA_BODY })
+      );
+
+      const result = await getMedia({ tvdbId: 169 }, { fetch: fetchMock });
+
+      expect(result.animapRelease).toBeUndefined();
+      expect('animapRelease' in result).toBe(false);
+    });
+
+    it('submits a TV episode addressed by an anime id', () => {
+      expect(
+        serializeSubmissionRequest({
+          anilistId: 21,
+          type: 'tv',
+          episode: 1,
+          segment: 'intro',
+          startSec: 15,
+          endSec: 90,
+        })
+      ).toMatchObject({ anilist_id: 21, type: 'tv', episode: 1 });
+    });
+
+    it('submits an anime film without an episode', () => {
+      expect(
+        serializeSubmissionRequest({
+          malId: 1103,
+          type: 'movie',
+          segment: 'intro',
+          startSec: 0,
+          endSec: 60,
+        })
+      ).toMatchObject({ mal_id: 1103, type: 'movie', segment: 'intro' });
+    });
+
+    it('resolves an anime id through /map', () => {
+      expect(
+        serializeMapRequest({ anidbId: 69, type: 'tv', episode: 4 })
+      ).toMatchObject({ anidb_id: 69, episode: 4 });
+    });
+
+    it('refuses an anime id beside a TVDB-space id', () => {
+      expect(() =>
+        serializeSubmissionRequest({
+          tvdbId: 169,
+          anilistId: 21,
+          type: 'movie',
+          segment: 'intro',
+          startSec: 0,
+          endSec: 90,
+        })
+      ).toThrow(TheIntroDbValidationError);
+
+      expect(() => buildMediaQuery({ tvdbId: 169, malId: 21 })).toThrow(
+        TheIntroDbValidationError
+      );
+    });
+
+    it('refuses two anime ids at once', () => {
+      expect(() => buildMediaQuery({ anilistId: 21, malId: 21 })).toThrow(
+        TheIntroDbValidationError
+      );
+    });
+
+    it('refuses a season, mapping or episode id beside an anime id', () => {
+      expect(() =>
+        buildMediaQuery({ anilistId: 21, season: 1, episode: 1 })
+      ).toThrow(TheIntroDbValidationError);
+
+      expect(() =>
+        buildMediaQuery({ anilistId: 21, episode: 1, mapping: 'dvd' })
+      ).toThrow(TheIntroDbValidationError);
+
+      expect(() =>
+        buildMediaQuery({ anilistId: 21, episode: 1, tvdbEpisodeId: 55452 })
+      ).toThrow(TheIntroDbValidationError);
+
+      expect(() =>
+        serializeMapRequest({
+          anilistId: 21,
+          type: 'tv',
+          episode: 1,
+          mapping: 'dvd',
+        })
+      ).toThrow(TheIntroDbValidationError);
+    });
+
+    it('requires a single episode for a TV anime submission', () => {
+      expect(() =>
+        serializeSubmissionRequest({
+          anilistId: 21,
+          type: 'tv',
+          episode: '1-3',
+          segment: 'intro',
+          startSec: 0,
+          endSec: 90,
+        })
+      ).toThrow(TheIntroDbValidationError);
+
+      expect(() =>
+        serializeSubmissionRequest({
+          anilistId: 21,
+          type: 'tv',
+          segment: 'intro',
+          startSec: 0,
+          endSec: 90,
+        })
+      ).toThrow(TheIntroDbValidationError);
+    });
+
+    it('refuses an episode on an anime film', () => {
+      expect(() =>
+        serializeMapRequest({ anilistId: 1007, type: 'movie', episode: 1 })
+      ).toThrow(TheIntroDbValidationError);
+    });
+
+    it('surfaces an anime resolution refusal with its code', async () => {
+      const fetchMock = createFetchMock(
+        createResponse({
+          status: 409,
+          statusText: 'Conflict',
+          body: {
+            error:
+              'mal_id 1700 names several anime whose episodes are placed differently',
+            code: 'anime_id_ambiguous',
+          },
+        })
+      );
+
+      await expect(
+        getMedia({ malId: 1700, episode: 1 }, { fetch: fetchMock })
+      ).rejects.toMatchObject<Partial<TheIntroDbApiError>>({
+        status: 409,
+        code: 'anime_id_ambiguous',
       });
     });
   });
