@@ -1,0 +1,38 @@
+name: '📝 Update Release Draft'
+
+# Keeps a draft GitHub Release up to date with the PRs merged into main, using
+# .github/release-drafter.yml. The draft's tag is the release: publishing it
+# creates the tag and triggers release.yml, which publishes that tag's version to
+# npm and records it in package.json. Nothing else bumps a version by hand.
+#
+# Notes are rebuilt from every merged PR since the last published release on each
+# run, so a skipped run does not lose a change — the next run picks it up.
+
+on:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      # release.yml writes this once it has published; ignoring it keeps its
+      # release commit from immediately opening an empty draft.
+      - package.json
+      - pnpm-lock.yaml
+      - '**/*.md'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: read
+
+concurrency:
+  group: release-draft
+  cancel-in-progress: false
+
+jobs:
+  update_release_draft:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Update Draft
+        uses: release-drafter/release-drafter@34d80673e067bdc0c24568d3af899c216adcfaa9 # v7.7.0
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}

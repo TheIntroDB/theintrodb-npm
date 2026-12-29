@@ -39,8 +39,19 @@ suite on pull requests, and coverage is reported to Codecov.
 
 ## Releasing
 
-Releases are automated with `semantic-release` from the `main` branch. Version
-bumps are driven by commit messages, so use the Conventional Commits spec:
+Nothing bumps a version by hand, and merging does not publish. The pipeline is
+two workflows and one decision:
+
+1. `📝 Update Release Draft` keeps a draft GitHub Release current from the pull
+   requests merged into `main`, per `.github/release-drafter.yml`. The draft's
+   tag is the version it proposes, and the proposed number is what ships — edit
+   the tag on the draft first if it is not the increment you want.
+2. Publishing that draft creates the tag and starts `Release`, which checks out
+   the tag, runs the suite, publishes that exact version to npm with a provenance
+   statement, and records the version in `package.json` on `main`.
+
+The pull request title is therefore load-bearing: it decides both the notes and
+the version the draft proposes. Use the Conventional Commits spec:
 
 - `feat(scope): ...` for features (minor release)
 - `fix(scope): ...` for bug fixes (patch release)

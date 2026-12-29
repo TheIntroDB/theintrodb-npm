@@ -1,0 +1,65 @@
+# Release Drafter configuration — https://github.com/release-drafter/release-drafter
+#
+# The draft tag is the release: publishing it creates the tag, and release.yml
+# takes that tag as the version it publishes to npm. Nothing else computes a
+# version anymore, so the number proposed here is the number that ships — edit
+# the tag on the draft before publishing if the proposal is not what you want.
+#
+# Notes come from merged pull requests, so the pull request title is what
+# classifies a change: `feat(media): ...` drafts a minor, `fix(...)` a patch, a
+# `BREAKING CHANGE:` footer a major, and anything unmatched a patch.
+
+tag-prefix: v
+version-template: '$MAJOR.$MINOR.$PATCH'
+name-template: 'v$RESOLVED_VERSION'
+tag-template: 'v$RESOLVED_VERSION'
+category-template: '### $TITLE'
+
+categories:
+  - title: ':boom: Breaking changes'
+    semver-increment: major
+    when:
+      conventional:
+        breaking: true
+
+  - title: ':tada: New features'
+    semver-increment: minor
+    when:
+      conventional:
+        type: feat
+
+  - title: ':bug: Bug fixes'
+    when:
+      conventional:
+        type: fix
+
+  - title: ':zap: Performance and refactors'
+    when:
+      conventional:
+        types:
+          - perf
+          - refactor
+
+  - title: ':memo: Documentation'
+    when:
+      conventional:
+        type: docs
+
+  - title: ':gear: Maintenance'
+    when:
+      conventional:
+        types:
+          - chore
+          - build
+          - ci
+          - test
+          - style
+          - revert
+
+  # Catch-all: an empty `when` collects the changes no category above matched.
+  - title: ':packages: Other changes'
+
+template: |
+  ## What's New
+
+  $CHANGES
