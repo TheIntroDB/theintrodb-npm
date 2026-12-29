@@ -18,21 +18,21 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Node 22 is the floor the devDependency tree supports (lint-staged
-        # needs >=22.22.1, undici >=22.19.0, semantic-release ^22.14 || >=24.10),
-        # and it matches the version the Coverage workflow already uses.
+        # Node 22 is the floor the devDependency tree needs to build, lint and
+        # test (lint-staged needs >=22.22.1, undici >=22.19.0). The Release job
+        # runs 26 instead, because semantic-release 26 requires >=26.13.
         node-version: [22.x]
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
         with:
           version: 10
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node-version }}
           cache: pnpm

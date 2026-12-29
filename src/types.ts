@@ -572,8 +572,7 @@ export interface SubmitMediaMillisecondsInput extends SubmitMediaBase {
  * Union of all accepted submission payload shapes.
  */
 export type SubmitMediaTimestampInput =
-  | SubmitMediaSecondsInput
-  | SubmitMediaMillisecondsInput;
+  SubmitMediaSecondsInput | SubmitMediaMillisecondsInput;
 
 /**
  * Serialized request body sent to `/submit`.
