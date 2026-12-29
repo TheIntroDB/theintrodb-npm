@@ -47,7 +47,7 @@ getMedia(
 
 - `tvdbId`: Preferred identity
 - `tmdbId`, `imdbId`: Alternate identities, resolved server-side (slower)
-- `anilistId`, `anidbId`, `malId`: anime identities, exactly one, and an alternative to the three above rather than a companion. The id resolves into TVDB `official` order, so `episode` is the number within that entry and needs no `season`; omit `episode` to address the entry's film
+- `anilistId`, `anidbId`, `malId`: anime identities, exactly one, and an alternative to the three above rather than a companion. The id resolves into TVDB `official` order, so `episode` is the number within that entry and needs no `season`; omit `episode` to address the entry's film, which is a `400` when the entry states only a series
 - `season`, `episode`: provide together for a TV episode lookup (`0` addresses specials). With an anime id, send `episode` alone
 - `mapping`: the episode order your numbers are in; omitted means `default`, and refused beside an anime id
 - `tvdbEpisodeId`: pins one exact TVDB episode record; refused beside an anime id

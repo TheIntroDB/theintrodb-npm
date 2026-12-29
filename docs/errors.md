@@ -70,7 +70,7 @@ Common codes:
 - `invalid_request_source` (`403`): the call did not arrive over an accepted network.
 - `rate_limit_exceeded`, `usage_limit_exceeded`, `specific_media_usage_limit_exceeded` (`429`): request ceiling, daily allowance, and the per-media daily ceiling.
 
-Not every refusal carries a code: `/submit`'s duplicate and overlap `409`s, its `401`, its locked-account `403` and its unverified-account `503` carry the message alone.
+Not every refusal carries a code: `/submit`'s duplicate and overlap `409`s, its `401`, its locked-account `403` and the `503` for an account it cannot verify carry the message alone.
 
 ## Validation Layers
 
