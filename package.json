@@ -65,6 +65,8 @@
     "@semantic-release/github": "^13.0.2",
     "@semantic-release/npm": "^14.0.1",
     "@semantic-release/release-notes-generator": "^15.0.1",
+    "@swc/core": "^1.16.32",
+    "@swc/jest": "^0.2.39",
     "@types/jest": "^30.0.0",
     "@types/node": "^26.6.12",
     "conventional-changelog-conventionalcommits": "^10.4.3",
@@ -72,8 +74,7 @@
     "jest": "^30.5.2",
     "lint-staged": "^17.7.1",
     "semantic-release": "^26.0.3",
-    "ts-jest": "^29.4.16",
-    "typescript": "^6.0.3",
+    "typescript": "^7.1.2",
     "undici": "^8.14.1"
   },
   "config": {
