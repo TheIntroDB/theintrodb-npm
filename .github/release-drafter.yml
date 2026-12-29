@@ -1,0 +1,70 @@
+# Release Drafter configuration — https://github.com/release-drafter/release-drafter
+#
+# The draft tag is the release: publishing it creates the tag, and release.yml
+# takes that tag as the version it publishes to npm. Nothing else computes a
+# version anymore, so the number proposed here is the number that ships — edit
+# the tag on the draft before publishing if the proposal is not what you want.
+#
+# Notes come from merged pull requests, and release-drafter only ever reads the
+# pull request — the title it classifies, the labels it matches. A commit body's
+# `BREAKING CHANGE:` footer is invisible to it, so a breaking change is announced
+# in the title (`feat(api)!: ...`) or with the `breaking` label.
+
+tag-prefix: v
+version-template: '$MAJOR.$MINOR.$PATCH'
+name-template: 'v$RESOLVED_VERSION'
+tag-template: 'v$RESOLVED_VERSION'
+category-template: '### $TITLE'
+
+categories:
+  - title: ':boom: Breaking changes'
+    semver-increment: major
+    when:
+      # `!` after the type or scope in the pull request title.
+      - conventional:
+          breaking: true
+      # Or the label, for a breaking change that reads better in prose than as a
+      # title suffix. Either route drafts the same major.
+      - labels: [breaking]
+
+  - title: ':tada: New features'
+    semver-increment: minor
+    when:
+      conventional:
+        type: feat
+
+  - title: ':bug: Bug fixes'
+    when:
+      conventional:
+        type: fix
+
+  - title: ':zap: Performance and refactors'
+    when:
+      conventional:
+        types:
+          - perf
+          - refactor
+
+  - title: ':memo: Documentation'
+    when:
+      conventional:
+        type: docs
+
+  - title: ':gear: Maintenance'
+    when:
+      conventional:
+        types:
+          - chore
+          - build
+          - ci
+          - test
+          - style
+          - revert
+
+  # Catch-all: an empty `when` collects the changes no category above matched.
+  - title: ':packages: Other changes'
+
+template: |
+  ## What's New
+
+  $CHANGES
