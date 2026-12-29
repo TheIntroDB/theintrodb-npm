@@ -43,7 +43,13 @@
     "node": ">=18.0"
   },
   "pnpm": {
-    "onlyBuiltDependencies": ["@swc/core"]
+    "onlyBuiltDependencies": ["@swc/core"],
+    "overrides": {
+      "glob@^10": "14.0.9",
+      "glob@^13": "14.0.9",
+      "minimatch@^9": "11.0.31",
+      "minimatch@^10": "11.0.31"
+    }
   },
   "keywords": [
     "theintrodb",
