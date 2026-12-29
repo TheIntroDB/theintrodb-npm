@@ -24,6 +24,7 @@ Common cases:
 - missing `season` or `episode` for a TV request
 - an unknown episode order in `mapping`
 - invalid `durationMs` for `getMedia()` (must be a non-negative integer number of milliseconds)
+- `forceDuration` without `durationMs`, or `forceDuration` beside `listVersions`
 - mixed seconds and milliseconds in one submission
 - invalid `videoDurationMs` for submissions (must be `0` or at least 5 minutes, and no more than 6 hours)
 - using `videoDurationMs` with TV season/episode expressions (lists/ranges) instead of a single episode

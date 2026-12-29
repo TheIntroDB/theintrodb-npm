@@ -16,7 +16,7 @@ This package is a typed TypeScript client for the TheIntroDB API (v4). It provid
 ## What This Package Covers
 
 - Public `GET /media` requests for movies and TV episodes, with TVDB (`tvdbId`) as the identity
-- Release-version listing (`listVersions`) and the episode-list fallback, exposed as a discriminated union on `kind`
+- Release-version listing (`listVersions`), strict release selection (`forceDuration`) and the episode-list fallback, exposed as a discriminated union on `kind`
 - Optional current-user API keys for `getMedia()` so the response can include that user's pending submissions
 - Required current-user API keys for `submitMediaTimestamp()` and `mapSubmission()` so requests act on that user account
 - Episode-order `mapping` support, including the Jellyfin (media-server) spellings

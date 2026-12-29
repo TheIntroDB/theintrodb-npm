@@ -171,6 +171,8 @@ const mapping = await client.mapSubmission(
 - Use `tvdbId` for movies
 - Use `tvdbId`, `season`, and `episode` for TV episodes
 - `mapping` states the episode order your `season`/`episode` are given in; omitted means `default`
+- `durationMs` selects the release version closest to that runtime, falling back to the most popular one when nothing is close
+- `forceDuration: true` serves only the release `durationMs` names (within ten seconds) and answers `404 no_submissions` naming the runtime instead of falling back; it requires `durationMs` and is refused with `listVersions`
 - `details: true` adds `confidence`/`submissionCount` per segment and `groupDurationMs` to the body
 - Segment arrays are omitted by the API when no submissions exist for that segment type
 - Segment arrays can contain multiple entries for the same segment type (for example, some episodes have multiple recaps); this is expected and should be handled by using all available segments
