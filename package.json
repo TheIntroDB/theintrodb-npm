@@ -14,10 +14,10 @@
   "sideEffects": false,
   "repository": {
     "type": "git",
-    "url": "https://github.com/theintrodb/theintrodb-npm.git"
+    "url": "https://github.com/TheIntroDB/theintrodb-npm.git"
   },
   "bugs": {
-    "url": "https://github.com/theintrodb/theintrodb-npm/issues"
+    "url": "https://github.com/TheIntroDB/theintrodb-npm/issues"
   },
   "homepage": "https://theintrodb.org",
   "license": "MIT",
